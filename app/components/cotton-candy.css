@@ -1,0 +1,90 @@
+/* Soft surfaces paired with darker accent text for small labels. */
+:root {
+  --ink: #3c354d;
+  --muted: #797080;
+  --green: #78609c;
+  --mint: #f1eafa;
+  --cream: #fffafd;
+  --coral: #b65d87;
+  --line: #ece3ef;
+  --candy-pink: #f6c7de;
+  --candy-blue: #cce8fa;
+  --candy-lilac: #e0d2f3;
+  --candy-text: #55416f;
+}
+body .announcement { background: linear-gradient(100deg, #fbe2ef, #eee5fb 52%, #e0f1fc); color: #665276; }
+body .announcement-dot { color: #b65d87; }
+.site-header:not(.is-compact) { background: #fffafdf5; box-shadow: 0 1px 0 var(--line); }
+.site-header:not(.is-compact) .brand, .footer .brand { color: #78609c; }
+.site-header:not(.is-compact) .brand-branch, .footer .brand-branch { color: #85718e; }
+body .button { background: var(--candy-lilac); color: var(--candy-text); box-shadow: 0 5px 16px #a482c518; }
+body .button:hover { background: #d2bfec; box-shadow: 0 7px 20px #a482c528; }
+body .button-coral { background: var(--candy-pink); color: #733e59; }
+body .button-coral:hover { background: #efb5d2; }
+body .icon-box, body .round-arrow, body .soft-tag { background: #f1eafa; color: #78609c; }
+body .quick-book, body .guide-card, body .space-card, body .news-banner, body .booking-panel, body .booking-summary { background: #fffdfd; border-color: var(--line); }
+body .quick-book-detail { color: #7b6a93; border-color: var(--line); }
+body .space-content small { color: #766095; }
+body .pink .round-arrow { background: #fbe4ef; color: #995579; }
+body .yellow .round-arrow { background: #e4f3fc; color: #477694; }
+body .yellow .space-content small { color: #477694; }
+body .comfort-section { background: linear-gradient(110deg, #eef6fe, #f5edfc); }
+body .comfort-item > span, body .guide-card > svg { background: #eee5f8; color: #80649f; }
+body .news-banner-art { background: linear-gradient(135deg, #f8d6e8, #e4dbf7); }
+body .news-banner-art > span { color: #82649c; }
+body .bottom-cta, body .gallery-reserve { background: linear-gradient(110deg, #fde3ef, #f0e5fb 55%, #e5f3fe); color: var(--ink); }
+body .bottom-cta .eyebrow, body .gallery-reserve .eyebrow { color: #80649f; }
+body .cta-flower { color: #deb6d4; }
+body .gallery-jump-links a, body .calendar-back { background: #f1eafa; color: #78609c; border-color: #e2d5ee; }
+body .gallery-jump-links a:hover { background: #e8dbf5; }
+.media-hero h1 > span { color: #f7c6df; }
+.media-hero-location span { color: #d6eaff; }
+body .hero-shade { background: linear-gradient(90deg, #352442d9, #4c355f88 48%, #624a651a), linear-gradient(0deg, #35244255, transparent 45%); }
+body .location-map { background: #f2ecfa; }
+/* Booking selections and status remain distinct by label as well as color. */
+body .reservation-board, body .reservation-dialog { background: #fffdfd; }
+body .board-icon, body .dialog-close, body .step-number { background: #eee5f9; color: #745b96; }
+body .board-controls button, body .calendar-toolbar button { border-color: #e4d9ed; color: #78609c; }
+body .board-weekday, body .board-day-empty { background: #f6f0fb; color: #7b6b8e; }
+body .board-day { background: #fffdfd; }
+body .board-day.is-past { background: #fbf8fc; }
+body button.board-day:hover, body .board-day.is-today { background: #f2e9fb; }
+body .board-day.is-today { box-shadow: inset 0 0 0 1px #cdb8e6; }
+body .is-today .board-day-number { background: #80649f; }
+body .today-label { color: #78609c; }
+body .board-entry.group, body .reservation-type.group { background: #fbe5f0; color: #935274; }
+body .board-entry.party, body .reservation-type.party { background: #e6f3fd; color: #426e91; }
+body .board-entry.visit { background: #f1eafa; color: #78609c; }
+body .board-legend .group { background: #dfa0c3; }
+body .board-legend .party { background: #91bddf; }
+body .booking-state.is-pending { background: #fbe2ef; color: #8b4e70; }
+body .booking-state.is-confirmed { background: #dfeefa; color: #426a89; }
+body .day-dialog-summary { background: #f2ebfb; color: #746087; }
+body .calendar-scroll-controls { background: linear-gradient(100deg, #fbeaf3, #edf3ff); border-color: #e5d8ed; }
+body .calendar-swipe-label small { color: #7c6b88; }
+body .calendar-scroll-buttons button { border-color: #ddcfe9; }
+body .calendar-scroll-track { background: #e7def1; }
+body .calendar-scroll-track span { background: #b89ed6; }
+body .choice.active { background: #eee3fa; border-color: #ac90cb; color: #624b80; }
+body .counter button { background: #eee5f9; color: #745b96; }
+body .booking-panel input:not([type=checkbox]), body .party-room-field select { background: #fffcfe; border-color: #e4d9eb; }
+body .booking-panel .guest-number input[aria-invalid=true] { border-color: #b34335; }
+body .booking-saved-notice { background: #edf3ff; border-color: #cddded; color: #4e6e92; }
+body .board-day.is-booked { background: #edf3ff; box-shadow: inset 0 0 0 2px #94b5d5; }
+/* Management uses the same pastel accents, with quiet neutral surfaces. */
+body .admin-app, body .admin-login-page { background: #faf6fc; color: var(--ink); }
+body .admin-sidebar, body .admin-topbar, body .admin-card, body .admin-login-card { background: #fffdfd; border-color: var(--line); }
+body .admin-logo { color: #78609c; }
+body .admin-logo > span > span { color: #b65d87; }
+body .admin-sidebar nav button.active { background: #eee4f9; color: #70538e; }
+body .admin-sidebar nav button:hover { background: #f6effb; }
+body .admin-primary { background: #e0d2f3; color: #55416f; }
+body .admin-primary:hover { background: #d2bfec; }
+body .admin-secondary { background: #f5effb; border-color: #e3d7ef; color: #72598e; }
+body .admin-status.pending { background: #fbe2ef; color: #8b4e70; }
+body .admin-status.confirmed { background: #dfeefa; color: #426a89; }
+body .admin-status.completed { background: #eee5f8; color: #756187; }
+body .admin-status.cancelled { background: #f2ebf0; color: #806b78; }
+body .admin-pill, body .admin-sidebar-bottom, body .login-lock, body .reservation-bulk-bar { background: #f1eafa; color: #78609c; border-color: #e3d7ef; }
+body .reservation-cancel { background: #fff0f4; border-color: #efd1dd; color: #a04764; }
+body input[type=checkbox] { accent-color: #9474b6; }

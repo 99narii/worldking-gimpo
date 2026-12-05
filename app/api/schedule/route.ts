@@ -1,0 +1,55 @@
+import { noStore } from "../../lib/server/admin-auth";
+import { getAttendance } from "../../lib/server/attendance-repository";
+import { getStaffSession } from "../../lib/server/staff-session";
+import { type ScheduleDay, workedMinutes } from "../../lib/attendance";
+import { fixedShift, monthDates } from "../../lib/staff";
+import { calculatePay } from "../../lib/payroll";
+
+// GET ?month=YYYY-MM → the signed-in employee's own month. Saved attendance wins; unsaved days fall back to the fixed schedule.
+export async function GET(request: Request) {
+  const person = await getStaffSession();
+  if (!person) return Response.json({ error: "로그인이 필요합니다." }, { status: 401, headers: noStore });
+  const month = new URL(request.url).searchParams.get("month") ?? "";
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return Response.json({ error: "월을 확인해 주세요." }, { status: 400, headers: noStore });
+  try {
+    const dates = monthDates(month);
+    // Include the 6 days before the month so the first week's 주휴수당 sees the whole Mon–Sun week.
+    const before = Array.from({ length: 6 }, (_, index) => {
+      const value = new Date(`${dates[0]}T00:00:00Z`);
+      value.setUTCDate(value.getUTCDate() - 6 + index);
+      return value.toISOString().slice(0, 10);
+    });
+    const saved = new Map((await getAttendance(before[0], dates.at(-1)!)).map((day) => [day.date, day]));
+    const all: ScheduleDay[] = [...before, ...dates].map((date) => {
+      const record = saved.get(date);
+      const entry = record ? record.entries.find((item) => item.name === person.name) : fixedShift(person, date);
+      if (!entry) return { date, status: "off", start: "", end: "", minutes: 0, planned: !record, note: "" };
+      return { date, status: entry.status, start: entry.start, end: entry.end, minutes: workedMinutes(entry), planned: !record, note: record ? entry.note : "" };
+    });
+    const days = all.filter((day) => day.date.startsWith(month));
+    const minutes = days.reduce((sum, day) => sum + day.minutes, 0);
+    const pay = calculatePay(
+      all.map((day) => ({ date: day.date, minutes: day.minutes, absent: day.status === "absent" })),
+      month,
+      person,
+      { weeklyHoliday: false }, // 직원 화면에는 주휴수당을 표시·합산하지 않습니다(관리자 화면에서만 계산).
+    );
+    return Response.json(
+      {
+        name: person.name,
+        month,
+        days,
+        hourlyWage: person.hourlyWage,
+        monthlySalary: person.monthlySalary,
+        role: person.role,
+        taxType: person.taxType,
+        pay,
+        minutes,
+        workDays: days.filter((day) => day.minutes > 0).length,
+      },
+      { headers: noStore },
+    );
+  } catch {
+    return Response.json({ error: "일정을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요." }, { status: 503, headers: noStore });
+  }
+}

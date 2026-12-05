@@ -1,0 +1,81 @@
+/* 직원 근무 일정 (/schedule) — mobile first */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.schedule-brand { display: inline-flex; align-items: center; gap: 7px; color: var(--green); font-weight: 900; letter-spacing: -.5px; }
+.schedule-brand span { font-size: 19px; }
+.schedule-brand b { color: var(--coral); }
+
+/* 로그인 */
+.schedule-login { min-height: 100svh; display: grid; place-items: center; padding: 24px 16px; background: linear-gradient(140deg, #fde3ef, #f0e5fb 50%, #e5f3fe); }
+.schedule-login-card { width: 100%; max-width: 380px; padding: 36px 26px 30px; border-radius: 22px; background: #fffdfe; box-shadow: 0 20px 50px rgba(80, 60, 110, .12); text-align: center; }
+.schedule-login-card h1 { margin-top: 22px; font-size: 24px; letter-spacing: -.5px; }
+.schedule-login-card > p { margin-top: 8px; color: var(--muted); font-size: max(var(--min-font-size), 14px); line-height: 1.6; word-break: keep-all; }
+.schedule-birth input { width: 100%; margin-top: 26px; padding: 16px 0; border: 2px solid #e6def0; border-radius: 14px; background: #fff; color: var(--ink); font-size: 30px; font-weight: 800; letter-spacing: 10px; text-align: center; font-variant-numeric: tabular-nums; }
+.schedule-birth input::placeholder { color: #ddd5e6; }
+.schedule-birth input:focus, .schedule-name input:focus { outline: none; border-color: var(--green); box-shadow: 0 0 0 4px rgba(120, 96, 156, .15); }
+.schedule-name { display: block; margin-top: 12px; text-align: left; font-size: max(var(--min-font-size), 13px); color: var(--muted); }
+.schedule-name input { display: block; width: 100%; margin-top: 6px; padding: 12px 14px; border: 2px solid #e6def0; border-radius: 12px; font-size: 16px; color: var(--ink); }
+.schedule-error { min-height: 20px; margin-top: 10px; color: #b34335; font-size: max(var(--min-font-size), 13px); line-height: 1.5; word-break: keep-all; }
+.schedule-login-card button { width: 100%; margin-top: 6px; padding: 15px; border-radius: 12px; background: var(--green); color: #fff; font-size: 16px; font-weight: 700; }
+.schedule-login-card button:disabled { opacity: .45; }
+
+/* 일정 */
+.schedule-page { max-width: 760px; min-height: 100svh; margin: 0 auto; padding: 0 16px 48px; }
+.schedule-header { display: flex; align-items: center; justify-content: space-between; height: 64px; }
+.schedule-logout { display: inline-flex; align-items: center; gap: 5px; padding: 8px 12px; border-radius: 999px; background: #f2ecf8; color: var(--green); font-size: max(var(--min-font-size), 13px); font-weight: 600; }
+.schedule-hero { padding: 20px 20px 18px; border-radius: 18px; background: linear-gradient(120deg, #f6e8f6, #ece6fb 55%, #e4f1fc); }
+.schedule-hero p { color: var(--muted); font-size: max(var(--min-font-size), 14px); }
+.schedule-hero strong { display: block; margin-top: 6px; font-size: 18px; letter-spacing: -.3px; font-variant-numeric: tabular-nums; }
+
+.schedule-calendar { margin-top: 16px; padding: 18px 12px 14px; border: 1px solid #ece6f2; border-radius: 18px; background: #fffdfe; }
+.schedule-month { display: flex; align-items: center; justify-content: center; gap: 18px; }
+.schedule-month h1 { font-size: 18px; font-weight: 600; }
+.schedule-month h1 b { font-size: 22px; font-weight: 800; }
+.schedule-month button { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: #f4f0f8; color: var(--ink); }
+.schedule-this-month { display: block; margin: 8px auto 0; padding: 4px 10px; border-radius: 999px; background: transparent; color: var(--green); font-size: max(var(--min-font-size), 13px); font-weight: 600; }
+.schedule-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-top: 14px; }
+.schedule-weekday { padding: 4px 0 6px; color: var(--muted); font-size: max(var(--min-font-size), 12px); font-weight: 700; text-align: center; }
+.schedule-weekday.sun, .schedule-day.sun .schedule-date { color: #c0533f; }
+.schedule-weekday.sat, .schedule-day.sat .schedule-date { color: #3a6fb0; }
+.schedule-day { display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 76px; padding: 6px 2px 8px; border-radius: 10px; background: #faf8fc; }
+.schedule-date { font-size: max(var(--min-font-size), 13px); font-weight: 700; color: var(--ink); }
+.schedule-day.is-today { box-shadow: inset 0 0 0 2px var(--coral); }
+.schedule-day.is-today .schedule-date { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--coral); color: #fff !important; }
+.schedule-day.is-work { background: #efe7f8; }
+.schedule-shift { display: flex; flex-direction: column; align-items: center; line-height: 1.15; color: var(--green); font-variant-numeric: tabular-nums; }
+.schedule-shift b { font-size: max(var(--min-font-size), 12px); font-weight: 800; letter-spacing: -.3px; }
+.schedule-shift i { font-size: max(var(--min-font-size), 9px); font-style: normal; opacity: .6; }
+.schedule-shift em { margin-top: 3px; padding: 1px 5px; border-radius: 4px; background: #fff1dc; color: #9a6216; font-size: max(var(--min-font-size), 10px); font-style: normal; font-weight: 700; }
+.schedule-off { margin-top: 8px; color: #b9b1c3; font-size: max(var(--min-font-size), 11px); font-weight: 800; letter-spacing: .5px; }
+.schedule-day.is-planned.is-work { background: #fff; box-shadow: inset 0 0 0 1.5px #cdbfe0; }
+.schedule-day.is-planned.is-work.is-today { box-shadow: inset 0 0 0 2px var(--coral); }
+.schedule-loading { padding: 30px 0; color: var(--muted); text-align: center; font-size: max(var(--min-font-size), 14px); }
+.schedule-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin-top: 14px; color: var(--muted); font-size: max(var(--min-font-size), 12px); }
+.schedule-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.schedule-legend i { width: 12px; height: 12px; border-radius: 3px; }
+.schedule-legend i.work { background: #efe7f8; }
+.schedule-legend i.off { background: #faf8fc; border: 1px solid #ece6f2; }
+.schedule-legend i.planned { background: #fff; box-shadow: inset 0 0 0 1.5px #cdbfe0; }
+
+.schedule-pay { margin-top: 16px; padding: 22px 20px; border-radius: 18px; background: var(--ink); color: #fff; }
+.schedule-pay-total span { font-size: max(var(--min-font-size), 14px); opacity: .75; }
+.schedule-pay-total strong { display: block; margin-top: 4px; font-size: 30px; font-weight: 800; letter-spacing: -.5px; font-variant-numeric: tabular-nums; }
+.schedule-pay-total small { display: block; margin-top: 6px; font-size: max(var(--min-font-size), 12px); opacity: .65; }
+.schedule-pay-lines { margin: 18px 0 0; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, .15); }
+.schedule-pay-lines > div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; font-size: max(var(--min-font-size), 14px); }
+.schedule-pay-lines dt { opacity: .75; }
+.schedule-pay-lines dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.schedule-pay-lines .is-minus dd { color: #ffb8c6; }
+.schedule-pay-lines .is-sum { margin-top: 4px; padding-top: 11px; border-top: 1px dashed rgba(255, 255, 255, .2); font-weight: 800; }
+.schedule-pay-lines .is-sum dt { opacity: 1; }
+.schedule-pay-notice { margin-top: 14px; padding: 11px 13px; border-radius: 10px; background: rgba(255, 214, 102, .14); color: #ffe3a3; font-size: max(var(--min-font-size), 13px); line-height: 1.55; word-break: keep-all; }
+.schedule-pay-notice b { color: #ffd166; }
+.schedule-pay-terms { margin: 14px 0 0; padding: 0 0 0 16px; font-size: max(var(--min-font-size), 12px); line-height: 1.65; opacity: .65; word-break: keep-all; }
+.schedule-pay-terms li + li { margin-top: 3px; }
+
+@media (min-width: 640px) {
+  .schedule-day { min-height: 92px; padding-top: 8px; }
+  .schedule-shift { flex-direction: row; gap: 2px; flex-wrap: wrap; justify-content: center; }
+  .schedule-shift b { font-size: max(var(--min-font-size), 13px); }
+  .schedule-shift i { font-size: max(var(--min-font-size), 12px); }
+  .schedule-calendar { padding: 22px 18px 18px; }
+}

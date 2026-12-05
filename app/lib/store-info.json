@@ -1,0 +1,18 @@
+{
+  "name": "월드킹김포점",
+  "address": "경기도 김포시 김포한강9로75번길 38, 지하2층",
+  "addressDetail": "A홀 엘리베이터 이용해주세요!",
+  "mapQuery": "경기도 김포시 김포한강9로75번길 38",
+  "representative": "김나희",
+  "privacyOfficer": "김나희",
+  "hours": {
+    "open": "10:00",
+    "close": "20:30",
+    "lastEntry": "19:30"
+  },
+  "phone": "031-997-5566",
+  "sns": {
+    "instagram": "https://www.instagram.com/worldking_gimpo/",
+    "youtube": "https://www.youtube.com/@%EC%9B%94%EB%93%9C%ED%82%B9%EA%B9%80%ED%8F%AC"
+  }
+}
