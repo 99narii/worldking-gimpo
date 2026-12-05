@@ -4,12 +4,43 @@ export type HeroContent = { title: string; description: string; image: string; v
 export type NewsItem = { id: string; title: string; body: string; pinned: boolean; enabled: boolean; date: string };
 export type EventItem = { id: string; title: string; image: string; body: string; enabled: boolean; start: string; end: string };
 export type PopupItem = { id: string; title: string; image: string; body: string; enabled: boolean; start: string; end: string; link: string };
-export type Reservation = { id: string; date: string; time: string; name: string; phone: string; children: number; adults: number; partyRoom?: string; type: "visit" | "group" | "party"; status: "pending" | "confirmed" | "completed" | "cancelled" };
-export type SiteData = { spaces: GallerySection[]; hero: HeroContent; news: NewsItem[]; events: EventItem[]; popups: PopupItem[]; reservations: Reservation[] };
-export const partyRooms = ["파티룸 A", "파티룸 B"] as const;
-export const reservationTypes = { visit: "방문 예약", group: "단체 예약", party: "파티룸 예약" };
+export type Reservation = { id: string; date: string; time: string; name: string; phone: string; children: number; adults: number; partyRoom?: string; endTime?: string; type: "visit" | "group" | "party"; status: "pending" | "confirmed" | "completed" | "cancelled" };
+/** DB(Supabase)에 저장되는 사이트 데이터. 메인 히어로·놀이공간 사진은 아래 HERO·GALLERY 상수(코드 고정)를 씁니다. */
+export type SiteData = { news: NewsItem[]; events: EventItem[]; popups: PopupItem[]; reservations: Reservation[] };
+/** 예약 가능한 룸. 룸마다 따로 예약되며, 이용 시간이 겹치면 그 룸은 예약할 수 없습니다. */
+export const rooms = ["미니룸1", "미니룸2", "미니룸3", "미니룸4", "파티룸"] as const;
+/** 룸 최소 이용 시간(분). 시작을 누르면 이만큼 자동 선택되고, 이보다 짧게는 예약할 수 없습니다. */
+export const ROOM_MIN_MINUTES = 120;
+export const ROOM_DEFAULT_MINUTES = ROOM_MIN_MINUTES;
+/** 예전 데이터("파티룸 A")는 지금의 "파티룸"으로 봅니다. */
+export function roomNameOf(room?: string) {
+  return room?.startsWith("파티룸") ? "파티룸" : room;
+}
+export const toMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+export const toTime = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+/** 종료 시간이 없는 예약(단체·예전 룸 예약)은 2시간 이용으로 봅니다. */
+export function reservationEnd(item: Pick<Reservation, "time" | "endTime">) {
+  return item.endTime ?? toTime(toMinutes(item.time) + ROOM_DEFAULT_MINUTES);
+}
+/** 화면 표시용: 룸 예약은 "12:00 – 14:00", 단체 예약은 시작 시간만. */
+export function timeLabel(item: Pick<Reservation, "time" | "endTime" | "type">) {
+  return item.type === "party" ? `${item.time} – ${reservationEnd(item)}` : item.time;
+}
+export const reservationTypes = { visit: "방문 예약", group: "단체 예약", party: "룸 예약" };
 export const reservationStatuses = { pending: "예약 신청", confirmed: "예약 확정", completed: "이용 완료", cancelled: "취소" };
 export function localDate(date = new Date()) { return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}-${String(date.getDate()).padStart(2,"0")}`; }
+/** 이용 완료 예약 보관 기준일: 방문일이 이 날짜보다 이전이면 지웁니다(오늘 12-05 → 11-05). */
+export function completedCutoff(now = new Date()) {
+  const cutoff = new Date(now.getFullYear(), now.getMonth() - 1, now.getDate());
+  // 3월 31일의 한 달 전처럼 날짜가 넘치면 그 달 말일로 맞춥니다.
+  if (cutoff.getMonth() !== (now.getMonth() + 11) % 12) cutoff.setDate(0);
+  return localDate(cutoff);
+}
+/** 이용 완료 예약은 방문일로부터 1개월이 지나면 지웁니다. */
+export function pruneOldCompleted<T extends { status: string; date: string }>(reservations: T[], now = new Date()): T[] {
+  const limit = completedCutoff(now);
+  return reservations.filter((item) => item.status !== "completed" || item.date >= limit);
+}
 export function inPeriod(item: { enabled: boolean; start: string; end: string }, today: string) { return item.enabled && (!item.start || item.start <= today) && (!item.end || item.end >= today); }
 const initialSpaces = [
   {
@@ -36,31 +67,27 @@ const initialSpaces = [
   },
 ];
 
+/**
+ * 메인 첫 화면(히어로) — 코드 고정. 이미지를 바꾸려면 public/ 폴더에 파일을 넣고 image 경로를 바꾸세요.
+ * video에 "/hero.mp4"처럼 넣으면 영상이 재생되고, image는 영상 커버로 쓰입니다.
+ */
+export const HERO: HeroContent = { title: "아이의 세상이\n더 커지는 곳.", description: "마음껏 뛰어놀고, 상상하고, 웃을 수 있도록.\n행복한 하루, 월드킹 김포점에서 만나요.", image: "/hero-playground.svg", video: "", buttonLabel: "우리 아이 놀러가기" };
+
+/** 놀이공간 페이지 사진 — 코드 고정. public/gallery/ 에 사진을 넣고 src를 바꾸세요. 순서대로 보입니다. */
+export const GALLERY: GallerySection[] = initialSpaces.map((section) => ({ ...section, enabled: true, images: section.images.map((photo, index) => ({ ...photo, id: `${section.id}-${index}` })) }));
+
+/** DB에 아직 아무것도 저장하지 않았을 때 보여 줄 기본 소식·이벤트·팝업(관리자에서 저장하면 DB 내용으로 바뀝니다). */
 export const defaultSite: SiteData = {
-  spaces: initialSpaces.map((section) => ({ ...section, enabled: true, images: section.images.map((photo, index) => ({ ...photo, id: `${section.id}-${index}` })) })),
-  hero: { title: "아이의 세상이\n더 커지는 곳.", description: "마음껏 뛰어놀고, 상상하고, 웃을 수 있도록.\n행복한 하루, 월드킹 김포점에서 만나요.", image: "/hero-playground.svg", video: "", buttonLabel: "우리 아이 놀러가기" },
   news: [
-    { id: "welcome", title: "월드킹에 오신 것을 환영합니다!", body: "아이의 세상이 더 커지는 곳, 월드킹에 오신 것을 환영합니다.\n행복한 하루, 놀이공간과 파티룸, 가족을 위한 휴식 공간을 만나 보세요.", pinned: true, enabled: true, date: "2026-10-08" },
-    { id: "booking-guide", title: "단체 · 파티룸 예약 안내", body: "원하는 날짜와 시간, 인원을 선택해 예약을 신청해 보세요.", pinned: false, enabled: true, date: "2026-10-08" },
+    { id: "6f1c2a10-0000-4000-8000-000000000001", title: "월드킹에 오신 것을 환영합니다!", body: "아이의 세상이 더 커지는 곳, 월드킹에 오신 것을 환영합니다.\n행복한 하루, 놀이공간과 파티룸, 가족을 위한 휴식 공간을 만나 보세요.", pinned: true, enabled: true, date: "2026-10-08" },
+    { id: "6f1c2a10-0000-4000-8000-000000000002", title: "단체 · 파티룸 예약 안내", body: "원하는 날짜와 시간, 인원을 선택해 예약을 신청해 보세요.", pinned: false, enabled: true, date: "2026-10-08" },
   ],
   events: [
-    { id: "event-welcome", title: "월드킹에서 만나요", image: "/gallery/play.svg", body: "더 큰 웃음과 새로운 모험이 기다리는 곳. 월드킹의 시작을 함께해 주세요.", enabled: true, start: "", end: "" },
-    { id: "event-party", title: "오늘의 주인공은 우리 아이", image: "/gallery/party.svg", body: "특별한 날을 위한 파티룸을 둘러보세요. 자세한 운영 안내는 추후 공개됩니다.", enabled: true, start: "", end: "" },
-    { id: "event-cafe", title: "부모님도 쉬어 가세요", image: "/gallery/cafe.svg", body: "아이도 부모님도 즐거운 하루. 카페와 라운지에서 여유를 만나 보세요.", enabled: true, start: "", end: "" },
-    { id: "event-together", title: "함께라서 더 즐거운 하루", image: "/gallery/play.svg", body: "친구들과 함께하는 신나는 놀이 시간. 단체 방문도 예약 화면에서 확인해 보세요.", enabled: true, start: "", end: "" },
+    { id: "6f1c2a10-0000-4000-8000-000000000101", title: "월드킹에서 만나요", image: "/gallery/play.svg", body: "더 큰 웃음과 새로운 모험이 기다리는 곳. 월드킹의 시작을 함께해 주세요.", enabled: true, start: "", end: "" },
+    { id: "6f1c2a10-0000-4000-8000-000000000102", title: "오늘의 주인공은 우리 아이", image: "/gallery/party.svg", body: "특별한 날을 위한 파티룸을 둘러보세요. 자세한 운영 안내는 추후 공개됩니다.", enabled: true, start: "", end: "" },
+    { id: "6f1c2a10-0000-4000-8000-000000000103", title: "부모님도 쉬어 가세요", image: "/gallery/cafe.svg", body: "아이도 부모님도 즐거운 하루. 카페와 라운지에서 여유를 만나 보세요.", enabled: true, start: "", end: "" },
+    { id: "6f1c2a10-0000-4000-8000-000000000104", title: "함께라서 더 즐거운 하루", image: "/gallery/play.svg", body: "친구들과 함께하는 신나는 놀이 시간. 단체 방문도 예약 화면에서 확인해 보세요.", enabled: true, start: "", end: "" },
   ],
-  popups: [{ id: "popup-welcome", title: "월드킹에 오신 걸 환영해요!", image: "/gallery/play.svg", body: "우리 가족의 특별한 하루를 월드킹에서 만나 보세요.", enabled: false, start: "", end: "", link: "/reservation" }],
+  popups: [{ id: "6f1c2a10-0000-4000-8000-000000000201", title: "월드킹에 오신 걸 환영해요!", image: "/gallery/play.svg", body: "우리 가족의 특별한 하루를 월드킹에서 만나 보세요.", enabled: false, start: "", end: "", link: "/reservation" }],
   reservations: [],
 };
-
-export function initialData(): SiteData {
-  const data = structuredClone(defaultSite);
-  const today = localDate();
-  data.reservations = [
-    { id: "demo-r1", date: today, time: "10:00", name: "김하늘", phone: "010-0000-0000", children: 2, adults: 2, type: "visit", status: "pending" },
-    { id: "demo-r2", date: today, time: "11:00", name: "이서준", phone: "010-0000-0000", children: 8, adults: 5, type: "party", status: "confirmed" },
-    { id: "demo-r3", date: today, time: "13:00", name: "박지우", phone: "010-0000-0000", children: 12, adults: 3, type: "group", status: "pending" },
-    { id: "demo-r4", date: today, time: "14:00", name: "정다은", phone: "010-0000-0000", children: 2, adults: 1, type: "visit", status: "completed" },
-  ];
-  return data;
-}

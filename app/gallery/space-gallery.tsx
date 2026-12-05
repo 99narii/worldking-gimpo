@@ -5,11 +5,11 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, ChevronLeft, ChevronRight, X } from "lucide-react";
 
-import { useSiteData } from "../lib/site-store";
+import { GALLERY } from "../lib/site-data";
 
 export default function SpaceGallery() {
-  const { data } = useSiteData();
-  const sections = data.spaces.filter((section) => section.enabled);
+  // 놀이공간 사진은 코드 고정(app/lib/site-data.ts 의 GALLERY)
+  const sections = GALLERY.filter((section) => section.enabled);
   const [active, setActive] = useState<{ section: string; image: string } | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const currentSection = sections.find((section) => section.id === active?.section);

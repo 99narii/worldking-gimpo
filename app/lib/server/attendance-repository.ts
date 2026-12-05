@@ -32,7 +32,7 @@ export async function getAttendance(from: string, to: string): Promise<Attendanc
     .gte("work_date", from)
     .lte("work_date", to)
     .order("work_date", { ascending: false });
-  if (error) throw new Error("근태를 불러오지 못했습니다. Supabase에 06-attendance.sql 적용 여부를 확인해 주세요.");
+  if (error) throw new Error("근태를 불러오지 못했습니다. Supabase에 schema.sql 적용 여부를 확인해 주세요.");
   return data.map((item) => ({ date: item.work_date, entries: item.entries, revision: item.revision, updatedAt: item.updated_at }));
 }
 

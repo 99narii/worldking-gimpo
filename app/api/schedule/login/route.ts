@@ -16,13 +16,15 @@ export async function POST(request: Request) {
   if (!/^\d{6}$/.test(birth)) return Response.json({ error: "생년월일 6자리를 입력해 주세요. (예: 911212)" }, { status: 400, headers: noStore });
   try {
     const matches = (await getStaff()).filter((person) => person.birthDate === birth && canViewSchedule(person));
-    const candidates = name ? matches.filter((person) => person.name === name) : matches;
+    // 이름은 띄어쓰기를 무시하고 비교합니다("유 도겸" = "유도겸").
+    const compact = (value: string) => value.replace(/\s+/g, "");
+    const candidates = name ? matches.filter((person) => compact(person.name) === compact(name)) : matches;
     if (!candidates.length) {
       recordStaffLoginFailure(request);
       return Response.json({ error: name ? "이름과 생년월일이 일치하는 직원이 없습니다." : "등록된 생년월일이 아닙니다. 관리자에게 문의해 주세요." }, { status: 401, headers: noStore });
     }
-    // Two people share a birth date: ask for the name instead of guessing (names are not revealed).
-    if (candidates.length > 1) return Response.json({ needName: true, error: "같은 생년월일의 직원이 있어요. 이름도 함께 입력해 주세요." }, { status: 409, headers: noStore });
+    // 생년월일이 같은 직원이 있으면 이름도 받습니다. (다른 직원이 있다는 사실은 알리지 않습니다)
+    if (candidates.length > 1) return Response.json({ needName: true }, { status: 409, headers: noStore });
     await createStaffSession(candidates[0]);
     return Response.json({ ok: true }, { headers: noStore });
   } catch (error) {

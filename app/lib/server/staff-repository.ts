@@ -41,7 +41,7 @@ export async function getStaff(): Promise<Staff[]> {
     return (await readLocal()).map((item) => ({ ...emptyStaff(), ...item })).sort(byName);
   }
   const { data, error } = await getSupabase().from("staff").select("*");
-  if (error) throw new Error("직원 정보를 불러오지 못했습니다. Supabase에 07-staff.sql 적용 여부를 확인해 주세요.");
+  if (error) throw new Error("직원 정보를 불러오지 못했습니다. Supabase에 schema.sql 적용 여부를 확인해 주세요.");
   return (data as StaffRow[]).map(fromRow).sort(byName);
 }
 

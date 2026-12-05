@@ -33,8 +33,8 @@ function Login({ onDone }: { onDone: () => void }) {
       });
       const result = await response.json();
       if (response.status === 409 && result.needName) {
+        // 안내 문구 없이 이름 입력칸만 보여 줍니다.
         setNeedName(true);
-        setError(result.error);
         return;
       }
       if (!response.ok) throw new Error(result.error);
@@ -82,6 +82,11 @@ function Login({ onDone }: { onDone: () => void }) {
               const value = event.target.value.replace(/\D/g, "").slice(0, 6);
               setBirth(value);
               setError("");
+              // 생년월일을 고치면 이름 확인 단계를 처음부터 다시 합니다.
+              if (needName && value !== birth) {
+                setNeedName(false);
+                setName("");
+              }
               if (value.length === 6 && !needName) void submit(value);
             }}
           />

@@ -13,11 +13,11 @@
     "@supabase/supabase-js": "^2.109.0",
     "clsx": "^2.1.1",
     "lucide-react": "^1.52.0",
-    "next": "16.4.0",
+    "next": "^16.5.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "tailwind-merge": "^3.7.0",
-    "ws": "^8.22.0"
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "^4",
@@ -26,7 +26,7 @@
     "@types/react-dom": "^19",
     "@types/ws": "^8.18.2",
     "eslint": "^9",
-    "eslint-config-next": "16.4.0",
+    "eslint-config-next": "^16.5.0",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

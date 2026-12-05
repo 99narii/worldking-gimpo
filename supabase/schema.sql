@@ -1,0 +1,536 @@
+-- ============================================================================
+--  월드킹 김포점 Supabase 전체 설정 (이 파일 하나로 모든 기능)
+--  Supabase → SQL Editor → New query → 전체 붙여넣기 → Run (아무것도 선택하지 않은 상태)
+--
+--  · 새 프로젝트에서도, 이미 설정된 프로젝트에서도 다시 실행해도 안전합니다. (데이터 유지)
+--  · 관리자 계정 만들기는 admin-account.sql 을 따로 실행합니다.
+--
+--  화면 ↔ 테이블
+--    관리자 로그인·권한(대표/매니저)  admin_users, authenticate_admin
+--    매출·정산                       daily_sales, save_daily_sale, sales_summary
+--    직원 관리 / 직원 스케줄(/schedule) staff, save_staff
+--    근태 관리                        attendance_days, save_attendance_day
+--    예약(단체·룸) / 예약 관리          reservations, book_reservation, set_reservation_status
+--    특별한 즐거움 - 소식·이벤트, 메인 팝업  notices, events, popups, content_revision, save_site_content
+--    이벤트·팝업 이미지               Storage 버킷 site-media (공개 읽기, 업로드는 서버만)
+--    변경 기록                        audit_logs (비밀번호·연락처·이름 제외)
+--  메인 히어로·놀이공간 사진은 코드(app/lib/site-data.ts, public/)에 고정되어 DB를 쓰지 않습니다.
+--
+--  보안: 모든 테이블 RLS + anon/authenticated 접근 차단. Next.js 서버(service_role)만 읽고 씁니다.
+-- ============================================================================
+begin;
+create schema if not exists extensions;
+create extension if not exists pgcrypto with schema extensions;
+
+-- ─────────────────────────────────────────────
+-- 1. 공통: updated_at 자동 갱신
+-- ─────────────────────────────────────────────
+create or replace function public.touch_updated_at() returns trigger language plpgsql set search_path='' as $$
+begin new.updated_at := now(); return new; end; $$;
+
+-- ─────────────────────────────────────────────
+-- 2. 관리자 계정 (대표 owner / 매니저 manager)
+--    owner만 직원 관리·근태 관리를 볼 수 있습니다(앱에서 확인).
+-- ─────────────────────────────────────────────
+create table if not exists public.admin_users (
+  id uuid primary key default gen_random_uuid(),
+  username text not null unique check (username ~ '^[a-zA-Z0-9_.-]{3,40}$'),
+  password_hash text not null,
+  display_name text not null default '관리자',
+  role text not null default 'manager',
+  enabled boolean not null default true,
+  session_version uuid not null default gen_random_uuid(),
+  failed_attempts integer not null default 0 check (failed_attempts >= 0),
+  locked_until timestamptz,
+  last_login_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table public.admin_users add column if not exists role text not null default 'manager';
+alter table public.admin_users drop constraint if exists admin_users_role_check;
+alter table public.admin_users add constraint admin_users_role_check check (role in ('owner','manager'));
+
+-- 비밀번호·아이디 변경, 계정 끄기 → 기존 로그인 세션 즉시 무효화
+create or replace function public.rotate_admin_session() returns trigger language plpgsql set search_path='' as $$
+begin
+  if new.password_hash is distinct from old.password_hash or new.enabled is distinct from old.enabled or new.username is distinct from old.username then
+    new.session_version := gen_random_uuid(); new.failed_attempts := 0; new.locked_until := null;
+  end if;
+  return new;
+end; $$;
+drop trigger if exists admin_session_rotation on public.admin_users;
+create trigger admin_session_rotation before update on public.admin_users for each row execute function public.rotate_admin_session();
+
+-- 아이디/비밀번호 확인. 5회 실패 시 15분 잠금.
+create or replace function public.authenticate_admin(p_username text,p_password text)
+returns table(id uuid,username text,session_version uuid)
+language plpgsql security definer set search_path='' as $$
+declare account public.admin_users%rowtype;
+begin
+  if p_username is null or p_password is null or length(p_username) > 40 or octet_length(p_password) > 72 or length(p_password) < 1 then return; end if;
+  select * into account from public.admin_users a where a.username=p_username for update;
+  if not found then perform extensions.crypt(p_password,extensions.gen_salt('bf',10)); return; end if;
+  if not account.enabled or account.locked_until > now() then return; end if;
+  if extensions.crypt(p_password,account.password_hash) <> account.password_hash then
+    update public.admin_users a set failed_attempts=(case when account.locked_until is not null then 1 else account.failed_attempts+1 end),
+      locked_until=(case when (case when account.locked_until is not null then 1 else account.failed_attempts+1 end) >= 5 then now()+interval '15 minutes' else null end)
+      where a.id=account.id;
+    return;
+  end if;
+  update public.admin_users a set failed_attempts=0,locked_until=null,last_login_at=now() where a.id=account.id;
+  return query select account.id,account.username,account.session_version;
+end; $$;
+
+-- ─────────────────────────────────────────────
+-- 3. 매출·정산 (날짜별 1행, 다른 창 수정 충돌 방지)
+-- ─────────────────────────────────────────────
+create table if not exists public.daily_sales (
+  sale_date date primary key check (sale_date >= date '2000-01-01'),
+  card bigint not null default 0 check (card between 0 and 1000000000),
+  cash bigint not null default 0 check (cash between 0 and 1000000000),
+  transfer bigint not null default 0 check (transfer between 0 and 1000000000),
+  other bigint not null default 0 check (other between 0 and 1000000000),
+  refund bigint not null default 0 check (refund between 0 and 1000000000),
+  gross_amount bigint generated always as (card + cash + transfer + other) stored,
+  net_amount bigint generated always as (card + cash + transfer + other - refund) stored,
+  note text not null default '' check (length(note) <= 1000),
+  revision integer not null default 1 check (revision > 0),
+  updated_by uuid references public.admin_users(id) on delete set null,
+  created_at timestamptz not null default now(), updated_at timestamptz not null default now()
+);
+
+create or replace function public.save_daily_sale(p_date date,p_card bigint,p_cash bigint,p_transfer bigint,p_other bigint,p_refund bigint,p_note text,p_expected_revision integer,p_actor uuid)
+returns void language plpgsql set search_path='' as $$
+declare current_revision integer;
+begin
+  if not exists(select 1 from public.admin_users where id=p_actor and enabled) then raise exception 'admin required' using errcode='42501'; end if;
+  if p_expected_revision is null or p_expected_revision < 0 then raise exception 'invalid revision' using errcode='23514'; end if;
+  if p_date > (now() at time zone 'Asia/Seoul')::date then raise exception 'future sales date' using errcode='23514'; end if;
+  perform pg_advisory_xact_lock(7491,p_date-date '2000-01-01');
+  select revision into current_revision from public.daily_sales where sale_date=p_date for update;
+  if coalesce(current_revision,0) <> p_expected_revision then raise exception 'sales revision conflict' using errcode='40001'; end if;
+  insert into public.daily_sales(sale_date,card,cash,transfer,other,refund,note,revision,updated_by)
+  values(p_date,p_card,p_cash,p_transfer,p_other,p_refund,coalesce(p_note,''),1,p_actor)
+  on conflict(sale_date) do update set card=excluded.card,cash=excluded.cash,transfer=excluded.transfer,other=excluded.other,refund=excluded.refund,note=excluded.note,revision=public.daily_sales.revision+1,updated_by=p_actor;
+end; $$;
+
+-- SQL Editor에서 쓰는 집계(일/주/월/요일/연도). 예) select * from sales_summary('month','2026-01-01','2026-12-31');
+create or replace function public.sales_summary(p_group text,p_from date,p_to date)
+returns table(period_key text,period_label text,gross bigint,refund bigint,net bigint,recorded_days bigint,average_net numeric)
+language plpgsql stable set search_path='' as $$
+begin
+  if p_group is null or p_group not in ('day','week','month','weekday','year') or p_from>p_to or p_from is null or p_to is null then raise exception 'invalid summary range/group' using errcode='22023'; end if;
+  return query
+  with base as (
+    select s.*, case p_group when 'day' then to_char(s.sale_date,'YYYY-MM-DD') when 'week' then to_char(date_trunc('week',s.sale_date::timestamp),'YYYY-MM-DD') when 'month' then to_char(s.sale_date,'YYYY-MM') when 'year' then to_char(s.sale_date,'YYYY') else extract(isodow from s.sale_date)::integer::text end as bucket
+    from public.daily_sales s where s.sale_date between p_from and p_to
+  ), grouped as (
+    select b.bucket,sum(b.gross_amount)::bigint g,sum(b.refund)::bigint r,sum(b.net_amount)::bigint n,count(*) d,round(avg(b.net_amount),0) a from base b group by b.bucket
+  ), keys as (
+    select g.bucket from grouped g where p_group<>'weekday'
+    union all select generate_series(1,7)::text where p_group='weekday'
+  )
+  select k.bucket,case when p_group='weekday' then (array['월요일','화요일','수요일','목요일','금요일','토요일','일요일'])[k.bucket::integer] when p_group='week' then k.bucket||' ~ '||to_char(k.bucket::date+6,'MM-DD') else k.bucket end,
+    coalesce(g.g,0)::bigint,coalesce(g.r,0)::bigint,coalesce(g.n,0)::bigint,coalesce(g.d,0)::bigint,coalesce(g.a,0)
+  from keys k left join grouped g on g.bucket=k.bucket order by k.bucket;
+end; $$;
+
+-- ─────────────────────────────────────────────
+-- 4. 직원 관리 (연락처·계좌 포함 → 서버 전용). /schedule 직원 로그인도 이 표의 생년월일을 씁니다.
+-- ─────────────────────────────────────────────
+create table if not exists public.staff (
+  id uuid primary key default gen_random_uuid(),
+  name text not null unique check (length(trim(name)) between 1 and 30),
+  role text not null default 'crew' check (role in ('crew','manager')),
+  monthly_salary integer not null default 2156880 check (monthly_salary between 0 and 100000000),
+  phone text not null default '' check (length(phone) <= 20),
+  birth_date text not null default '' check (birth_date ~ '^([0-9]{6})?$'),
+  work_days smallint[] not null default '{}' check (work_days <@ array[0,1,2,3,4,5,6]::smallint[]),
+  start_time time not null default '09:30',
+  end_time time not null default '21:00',
+  break_minutes integer not null default 60 check (break_minutes between 0 and 600),
+  hourly_wage integer not null default 10320 check (hourly_wage between 0 and 1000000),
+  hire_date date,
+  leave_date date,
+  bank text not null default '' check (length(bank) <= 20),
+  account_number text not null default '' check (account_number ~ '^[0-9-]{0,30}$'),
+  account_holder text not null default '' check (length(account_holder) <= 30),
+  tax_type text not null default 'insurance' check (tax_type in ('insurance','business','daily','none')),
+  contract_signed boolean not null default false,
+  memo text not null default '' check (length(memo) <= 500),
+  special_notes text not null default '' check (length(special_notes) <= 500),
+  active boolean not null default true,
+  revision integer not null default 1 check (revision > 0),
+  updated_by uuid references public.admin_users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  check (end_time > start_time),
+  check (leave_date is null or hire_date is null or leave_date >= hire_date)
+);
+-- 이전 버전의 07-staff.sql을 이미 실행한 경우를 위한 컬럼 추가
+alter table public.staff add column if not exists hourly_wage integer not null default 10320 check (hourly_wage between 0 and 1000000);
+alter table public.staff add column if not exists hire_date date;
+alter table public.staff add column if not exists leave_date date;
+alter table public.staff add column if not exists birth_date text not null default '' check (birth_date ~ '^([0-9]{6})?$');
+alter table public.staff add column if not exists role text not null default 'crew' check (role in ('crew','manager'));
+alter table public.staff add column if not exists monthly_salary integer not null default 2156880 check (monthly_salary between 0 and 100000000);
+drop function if exists public.save_staff(uuid,text,text,text,smallint[],time,time,integer,integer,date,date,text,text,text,text,boolean,text,text,boolean,integer,uuid);
+create index if not exists staff_birth_date_idx on public.staff(birth_date) where birth_date <> '';
+drop function if exists public.save_staff(uuid,text,text,smallint[],time,time,integer,integer,date,date,text,text,text,text,boolean,text,text,boolean,integer,uuid);
+drop function if exists public.save_staff(uuid,text,text,smallint[],time,time,integer,text,text,text,text,boolean,text,text,boolean,integer,uuid);
+alter table public.staff enable row level security;
+revoke all on table public.staff from anon, authenticated;
+grant select on table public.staff to service_role;
+
+create or replace function public.save_staff(
+  p_id uuid, p_name text, p_role text, p_monthly_salary integer, p_phone text, p_birth_date text, p_work_days smallint[], p_start time, p_end time, p_break_minutes integer,
+  p_hourly_wage integer, p_hire_date date, p_leave_date date,
+  p_bank text, p_account_number text, p_account_holder text, p_tax_type text, p_contract boolean,
+  p_memo text, p_special text, p_active boolean, p_expected_revision integer, p_actor uuid
+) returns uuid language plpgsql set search_path='' as $$
+declare current_revision integer; result uuid;
+begin
+  if not exists(select 1 from public.admin_users where id=p_actor and enabled) then raise exception 'admin required' using errcode='42501'; end if;
+  if p_id is null then
+    if p_expected_revision <> 0 then raise exception 'staff revision conflict' using errcode='40001'; end if;
+    insert into public.staff(name,role,monthly_salary,phone,birth_date,work_days,start_time,end_time,break_minutes,hourly_wage,hire_date,leave_date,bank,account_number,account_holder,tax_type,contract_signed,memo,special_notes,active,updated_by)
+    values(trim(p_name),p_role,p_monthly_salary,p_phone,p_birth_date,p_work_days,p_start,p_end,p_break_minutes,p_hourly_wage,p_hire_date,p_leave_date,p_bank,p_account_number,p_account_holder,p_tax_type,p_contract,p_memo,p_special,p_active,p_actor)
+    returning id into result;
+    return result;
+  end if;
+  select revision into current_revision from public.staff where id=p_id for update;
+  if current_revision is null or current_revision <> p_expected_revision then raise exception 'staff revision conflict' using errcode='40001'; end if;
+  update public.staff set name=trim(p_name),role=p_role,monthly_salary=p_monthly_salary,phone=p_phone,birth_date=p_birth_date,work_days=p_work_days,start_time=p_start,end_time=p_end,break_minutes=p_break_minutes,hourly_wage=p_hourly_wage,hire_date=p_hire_date,leave_date=p_leave_date,
+    bank=p_bank,account_number=p_account_number,account_holder=p_account_holder,tax_type=p_tax_type,contract_signed=p_contract,
+    memo=p_memo,special_notes=p_special,active=p_active,revision=revision+1,updated_by=p_actor,updated_at=now()
+  where id=p_id;
+  return p_id;
+end; $$;
+revoke all on function public.save_staff(uuid,text,text,integer,text,text,smallint[],time,time,integer,integer,date,date,text,text,text,text,boolean,text,text,boolean,integer,uuid) from public, anon, authenticated;
+grant execute on function public.save_staff(uuid,text,text,integer,text,text,smallint[],time,time,integer,integer,date,date,text,text,text,text,boolean,text,text,boolean,integer,uuid) to service_role;
+
+-- ─────────────────────────────────────────────
+-- 5. 근태 관리 (하루 1행, 근무자 목록 JSON)
+-- ─────────────────────────────────────────────
+create table if not exists public.attendance_days (
+  work_date date primary key check (work_date >= date '2000-01-01'),
+  entries jsonb not null default '[]'::jsonb check (jsonb_typeof(entries) = 'array' and jsonb_array_length(entries) <= 100),
+  revision integer not null default 1 check (revision > 0),
+  updated_by uuid references public.admin_users(id) on delete set null,
+  updated_at timestamptz not null default now()
+);
+alter table public.attendance_days enable row level security;
+revoke all on table public.attendance_days from anon, authenticated;
+
+-- 같은 날짜를 두 창에서 동시에 저장하면 revision으로 충돌을 감지합니다(SQLSTATE 40001).
+create or replace function public.save_attendance_day(p_date date, p_entries jsonb, p_expected_revision integer, p_actor uuid)
+returns void language plpgsql set search_path='' as $$
+declare current_revision integer;
+begin
+  if not exists(select 1 from public.admin_users where id=p_actor and enabled) then raise exception 'admin required' using errcode='42501'; end if;
+  if p_expected_revision is null or p_expected_revision < 0 then raise exception 'invalid revision' using errcode='23514'; end if;
+  if jsonb_typeof(p_entries) <> 'array' then raise exception 'entries must be an array' using errcode='23514'; end if;
+  perform pg_advisory_xact_lock(7492, p_date - date '2000-01-01');
+  select revision into current_revision from public.attendance_days where work_date=p_date for update;
+  if coalesce(current_revision,0) <> p_expected_revision then raise exception 'attendance revision conflict' using errcode='40001'; end if;
+  insert into public.attendance_days(work_date, entries, revision, updated_by)
+  values(p_date, p_entries, 1, p_actor)
+  on conflict(work_date) do update set entries=excluded.entries, revision=public.attendance_days.revision+1, updated_by=p_actor, updated_at=now();
+end; $$;
+revoke all on function public.save_attendance_day(date,jsonb,integer,uuid) from public, anon, authenticated;
+grant execute on function public.save_attendance_day(date,jsonb,integer,uuid) to service_role;
+grant select on table public.attendance_days to service_role;
+
+-- ─────────────────────────────────────────────
+-- 6. 예약 (단체 예약 · 룸 예약)
+--    단체: 10:00~17:30 시작, 2시간 이용. 시작 시각에 이용 중인 어린이 200명 이상이면 마감.
+--    룸  : 미니룸1~4·파티룸, 10:00~20:30, 30분 단위, 최소 2시간, 같은 룸 시간이 겹치면 불가.
+--    인원: 어린이 10~200명, 보호자 1~99명.  (규칙은 app/lib/reservation-capacity.ts 와 같습니다)
+--    상태: 예약 신청(pending) → 예약 확정(confirmed) → 이용 완료(completed) / 취소(cancelled)
+-- ─────────────────────────────────────────────
+create table if not exists public.reservations (
+  id uuid primary key default gen_random_uuid(),
+  request_id uuid not null unique default gen_random_uuid(),
+  visit_date date not null,
+  visit_time time not null,
+  end_time time,
+  visitor_name text not null check (length(trim(visitor_name)) between 1 and 30),
+  phone text not null check (phone ~ '^01[016789][0-9]{7,8}$'),
+  children integer not null check (children between 1 and 200),
+  adults integer not null,
+  reservation_type text not null check (reservation_type in ('visit','group','party')),
+  party_room text,
+  status text not null default 'pending' check (status in ('pending','confirmed','completed','cancelled')),
+  consent_at timestamptz not null, consent_version text not null default 'v1',
+  confirmed_at timestamptz, completed_at timestamptz, cancelled_at timestamptz,
+  updated_by uuid references public.admin_users(id) on delete set null,
+  created_at timestamptz not null default now(), updated_at timestamptz not null default now()
+);
+-- 예전 구조 정리(타임슬롯 표·파티룸 표 연결 제거) 후 지금 화면에 맞는 칸·제약 추가
+alter table public.reservations drop constraint if exists reservations_visit_time_fkey;
+alter table public.reservations drop column if exists party_room_id;
+alter table public.reservations add column if not exists end_time time;
+alter table public.reservations add column if not exists party_room text;
+alter table public.reservations drop constraint if exists reservations_adults_check;
+alter table public.reservations add constraint reservations_adults_check check (adults between 1 and 99);
+alter table public.reservations drop constraint if exists reservations_time_step_check;
+alter table public.reservations add constraint reservations_time_step_check check (extract(second from visit_time) = 0 and extract(minute from visit_time) in (0,30));
+alter table public.reservations drop constraint if exists reservations_room_check;
+alter table public.reservations add constraint reservations_room_check check (
+  (reservation_type <> 'party' and party_room is null and end_time is null)
+  or (reservation_type = 'party' and party_room in ('미니룸1','미니룸2','미니룸3','미니룸4','파티룸') and end_time > visit_time)
+);
+create index if not exists reservations_date_idx on public.reservations(visit_date,visit_time,status);
+create index if not exists reservation_pending_idx on public.reservations(created_at) where status='pending';
+
+-- 상태 흐름 검사 + 처리 시각 기록
+create or replace function public.guard_reservation_status() returns trigger language plpgsql set search_path='' as $$
+begin
+  if tg_op='INSERT' then
+    if new.status <> 'pending' then raise exception 'new reservations must be pending' using errcode='23514'; end if;
+  elsif new.status is distinct from old.status then
+    if not ((old.status='pending' and new.status in ('confirmed','cancelled')) or (old.status='confirmed' and new.status in ('completed','cancelled'))) then
+      raise exception 'invalid reservation transition' using errcode='23514';
+    end if;
+    if new.status='confirmed' then new.confirmed_at:=now();
+    elsif new.status='completed' then new.completed_at:=now();
+    elsif new.status='cancelled' then new.cancelled_at:=now(); end if;
+  end if;
+  return new;
+end; $$;
+drop trigger if exists reservation_status_guard on public.reservations;
+create trigger reservation_status_guard before insert or update on public.reservations for each row execute function public.guard_reservation_status();
+
+-- 손님 예약 접수. 같은 날짜 접수를 잠금으로 줄 세워 동시에 신청해도 정원·룸이 초과되지 않습니다.
+-- 오류 문구(23514/P0001)는 그대로 손님 화면에 보여 줍니다.
+create or replace function public.book_reservation(
+  p_request_id uuid, p_date date, p_time time, p_end time, p_name text, p_phone text,
+  p_children integer, p_adults integer, p_type text, p_room text, p_consent boolean
+) returns uuid language plpgsql set search_path='' as $$
+declare
+  result uuid;
+  today date := (now() at time zone 'Asia/Seoul')::date;
+  occupied integer;
+begin
+  select id into result from public.reservations where request_id=p_request_id;
+  if result is not null then return result; end if; -- 같은 요청을 두 번 보내도 한 건만
+  if not coalesce(p_consent,false) then raise exception '개인정보 수집 및 이용 동의가 필요합니다.' using errcode='23514'; end if;
+  if p_date < today or p_date > today+180 then raise exception '예약할 수 없는 날짜입니다.' using errcode='23514'; end if;
+  if p_type not in ('group','party') then raise exception '예약 종류를 확인해 주세요.' using errcode='23514'; end if;
+  if p_children is null or p_children < 10 or p_children > 200 then raise exception '어린이 인원은 10~200명으로 입력해 주세요.' using errcode='23514'; end if;
+  if p_adults is null or p_adults < 1 or p_adults > 99 then raise exception '보호자 인원은 1~99명으로 입력해 주세요.' using errcode='23514'; end if;
+  if extract(minute from p_time) not in (0,30) or extract(second from p_time) <> 0 then raise exception '시간은 30분 단위로 골라 주세요.' using errcode='23514'; end if;
+
+  perform pg_advisory_xact_lock(7494, p_date - date '2000-01-01');
+
+  if p_type = 'group' then
+    if p_time < time '10:00' or p_time > time '17:30' then raise exception '단체 예약은 10:00~17:30 사이에 시작해 주세요.' using errcode='23514'; end if;
+    p_room := null; p_end := null;
+  else
+    if p_room is null or p_room not in ('미니룸1','미니룸2','미니룸3','미니룸4','파티룸') then raise exception '룸을 선택해 주세요.' using errcode='23514'; end if;
+    if p_end is null or extract(minute from p_end) not in (0,30) or p_time < time '10:00' or p_end > time '20:30' or p_end <= p_time then
+      raise exception '룸 이용 시간은 10:00~20:30 사이에서 30분 단위로 골라 주세요.' using errcode='23514';
+    end if;
+    if p_end - p_time < interval '2 hours' then raise exception '룸은 최소 2시간부터 예약할 수 있어요.' using errcode='23514'; end if;
+    if exists(
+      select 1 from public.reservations r
+      where r.visit_date=p_date and r.status <> 'cancelled' and r.reservation_type='party' and r.party_room=p_room
+        and r.visit_time < p_end and p_time < coalesce(r.end_time, r.visit_time + interval '2 hours')
+    ) then
+      raise exception '선택한 시간에 % 예약이 이미 있어요. 다른 시간이나 룸을 선택해 주세요.', p_room using errcode='P0001';
+    end if;
+  end if;
+
+  select coalesce(sum(r.children),0) into occupied from public.reservations r
+  where r.visit_date=p_date and r.status <> 'cancelled'
+    and r.visit_time <= p_time and p_time < coalesce(r.end_time, r.visit_time + interval '2 hours');
+  if occupied >= 200 then raise exception '선택한 시간의 예약이 마감되었습니다. 다른 시간을 선택해 주세요.' using errcode='P0001'; end if;
+
+  insert into public.reservations(request_id,visit_date,visit_time,end_time,visitor_name,phone,children,adults,reservation_type,party_room,consent_at)
+  values(p_request_id,p_date,p_time,p_end,trim(p_name),regexp_replace(p_phone,'[^0-9]','','g'),p_children,p_adults,p_type,p_room,now())
+  returning id into result;
+  return result;
+end; $$;
+
+-- 관리자 상태 변경(확정·이용 완료·취소). 처리한 관리자를 기록합니다.
+create or replace function public.set_reservation_status(p_id uuid,p_status text,p_actor uuid)
+returns void language plpgsql set search_path='' as $$
+begin
+  if not exists(select 1 from public.admin_users where id=p_actor and enabled) then raise exception 'admin required' using errcode='42501'; end if;
+  update public.reservations set status=p_status,updated_by=p_actor where id=p_id;
+  if not found then raise exception 'reservation not found' using errcode='P0002'; end if;
+end; $$;
+
+-- ─────────────────────────────────────────────
+-- 7. 소식 · 이벤트 · 팝업 (관리자에서 편집, 손님 화면에 노출)
+--    관리자 화면은 세 목록을 한 번에 저장합니다. content_revision 으로 다른 창 수정 충돌을 막습니다.
+-- ─────────────────────────────────────────────
+create table if not exists public.notices (
+  id uuid primary key default gen_random_uuid(),
+  title text not null check (length(trim(title)) between 1 and 100),
+  body text not null default '' check (length(body) <= 5000),
+  pinned boolean not null default false,
+  enabled boolean not null default true,
+  posted_on date not null default ((now() at time zone 'Asia/Seoul')::date),
+  sort_order integer not null default 0 check (sort_order >= 0),
+  created_at timestamptz not null default now(), updated_at timestamptz not null default now()
+);
+-- 예전 구조(published_at) → 등록일(posted_on)
+alter table public.notices add column if not exists posted_on date not null default ((now() at time zone 'Asia/Seoul')::date);
+drop policy if exists public_notices on public.notices;
+alter table public.notices drop column if exists published_at;
+
+create table if not exists public.events (
+  id uuid primary key default gen_random_uuid(),
+  title text not null check (length(trim(title)) between 1 and 100),
+  body text not null default '' check (length(body) <= 5000),
+  image_url text not null default '',
+  enabled boolean not null default true,
+  starts_on date, ends_on date,
+  sort_order integer not null default 0 check (sort_order >= 0),
+  created_at timestamptz not null default now(), updated_at timestamptz not null default now(),
+  check (starts_on is null or ends_on is null or starts_on <= ends_on)
+);
+alter table public.events alter column image_url set default '';
+
+create table if not exists public.popups (
+  id uuid primary key default gen_random_uuid(),
+  title text not null check (length(trim(title)) between 1 and 100),
+  body text not null default '' check (length(body) <= 5000),
+  image_url text not null default '',
+  link_url text not null default '' check (link_url = '' or link_url = '/' or link_url ~ '^/[^/]'),
+  enabled boolean not null default false,
+  starts_on date, ends_on date,
+  sort_order integer not null default 0 check (sort_order >= 0),
+  created_at timestamptz not null default now(), updated_at timestamptz not null default now(),
+  check (starts_on is null or ends_on is null or starts_on <= ends_on)
+);
+alter table public.popups alter column image_url set default '';
+
+create table if not exists public.content_revision (
+  id integer primary key default 1 check (id = 1),
+  revision integer not null default 0 check (revision >= 0),
+  updated_by uuid references public.admin_users(id) on delete set null,
+  updated_at timestamptz not null default now()
+);
+create index if not exists notices_order_idx on public.notices(sort_order);
+create index if not exists events_order_idx on public.events(sort_order);
+create index if not exists popups_order_idx on public.popups(sort_order);
+
+-- 세 목록 저장: 화면 순서대로 sort_order, 목록에서 지운 항목은 삭제. 새 revision 을 돌려줍니다.
+create or replace function public.save_site_content(p_news jsonb, p_events jsonb, p_popups jsonb, p_expected_revision integer, p_actor uuid)
+returns integer language plpgsql set search_path='' as $$
+declare current_revision integer; next_revision integer; today date := (now() at time zone 'Asia/Seoul')::date;
+begin
+  if not exists(select 1 from public.admin_users where id=p_actor and enabled) then raise exception 'admin required' using errcode='42501'; end if;
+  if jsonb_typeof(p_news) <> 'array' or jsonb_typeof(p_events) <> 'array' or jsonb_typeof(p_popups) <> 'array' then raise exception 'lists required' using errcode='23514'; end if;
+  perform pg_advisory_xact_lock(7493, 1);
+  select revision into current_revision from public.content_revision where id=1 for update;
+  if coalesce(current_revision,0) <> p_expected_revision then raise exception 'content revision conflict' using errcode='40001'; end if;
+
+  delete from public.notices where id not in (select (x->>'id')::uuid from jsonb_array_elements(p_news) x);
+  insert into public.notices(id,title,body,pinned,enabled,posted_on,sort_order)
+  select (x->>'id')::uuid, trim(x->>'title'), coalesce(x->>'body',''), coalesce((x->>'pinned')::boolean,false), coalesce((x->>'enabled')::boolean,true),
+         coalesce(nullif(x->>'date','')::date, today), (n-1)::integer
+  from jsonb_array_elements(p_news) with ordinality as t(x,n)
+  on conflict(id) do update set title=excluded.title, body=excluded.body, pinned=excluded.pinned, enabled=excluded.enabled, posted_on=excluded.posted_on, sort_order=excluded.sort_order;
+
+  delete from public.events where id not in (select (x->>'id')::uuid from jsonb_array_elements(p_events) x);
+  insert into public.events(id,title,body,image_url,enabled,starts_on,ends_on,sort_order)
+  select (x->>'id')::uuid, trim(x->>'title'), coalesce(x->>'body',''), coalesce(x->>'image',''), coalesce((x->>'enabled')::boolean,true),
+         nullif(x->>'start','')::date, nullif(x->>'end','')::date, (n-1)::integer
+  from jsonb_array_elements(p_events) with ordinality as t(x,n)
+  on conflict(id) do update set title=excluded.title, body=excluded.body, image_url=excluded.image_url, enabled=excluded.enabled, starts_on=excluded.starts_on, ends_on=excluded.ends_on, sort_order=excluded.sort_order;
+
+  delete from public.popups where id not in (select (x->>'id')::uuid from jsonb_array_elements(p_popups) x);
+  insert into public.popups(id,title,body,image_url,link_url,enabled,starts_on,ends_on,sort_order)
+  select (x->>'id')::uuid, trim(x->>'title'), coalesce(x->>'body',''), coalesce(x->>'image',''), coalesce(x->>'link',''), coalesce((x->>'enabled')::boolean,false),
+         nullif(x->>'start','')::date, nullif(x->>'end','')::date, (n-1)::integer
+  from jsonb_array_elements(p_popups) with ordinality as t(x,n)
+  on conflict(id) do update set title=excluded.title, body=excluded.body, image_url=excluded.image_url, link_url=excluded.link_url, enabled=excluded.enabled, starts_on=excluded.starts_on, ends_on=excluded.ends_on, sort_order=excluded.sort_order;
+
+  insert into public.content_revision(id,revision,updated_by) values(1,1,p_actor)
+  on conflict(id) do update set revision=public.content_revision.revision+1, updated_by=p_actor, updated_at=now()
+  returning revision into next_revision;
+  return next_revision;
+end; $$;
+
+-- ─────────────────────────────────────────────
+-- 8. 이벤트·팝업 이미지 저장소 (공개 읽기, 업로드는 로그인한 관리자 → 서버만)
+-- ─────────────────────────────────────────────
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
+values('site-media','site-media',true,5242880,array['image/jpeg','image/png','image/webp','image/gif'])
+on conflict(id) do update set public=excluded.public,file_size_limit=excluded.file_size_limit,allowed_mime_types=excluded.allowed_mime_types;
+
+-- ─────────────────────────────────────────────
+-- 9. 변경 기록 (비밀번호·연락처·예약자 이름 제외)
+-- ─────────────────────────────────────────────
+create table if not exists public.audit_logs (
+  id bigint generated always as identity primary key, table_name text not null, record_id text not null,
+  operation text not null, actor_id uuid, before_data jsonb, after_data jsonb,
+  created_at timestamptz not null default now()
+);
+create index if not exists audit_logs_record_idx on public.audit_logs(table_name,record_id,created_at desc);
+create or replace function public.write_audit_log() returns trigger language plpgsql security definer set search_path='' as $$
+declare before_row jsonb; after_row jsonb; row_value jsonb;
+begin
+  if tg_op <> 'INSERT' then before_row := to_jsonb(old)-'password_hash'-'phone'-'visitor_name'; end if;
+  if tg_op <> 'DELETE' then after_row := to_jsonb(new)-'password_hash'-'phone'-'visitor_name'; end if;
+  row_value:=coalesce(after_row,before_row);
+  insert into public.audit_logs(table_name,record_id,operation,actor_id,before_data,after_data)
+  values(tg_table_name,coalesce(row_value->>'id',row_value->>'sale_date'),tg_op,nullif(row_value->>'updated_by','')::uuid,before_row,after_row);
+  if tg_op='DELETE' then return old; end if; return new;
+end; $$;
+
+-- ─────────────────────────────────────────────
+-- 10. 예전 버전에서 만들었지만 지금 화면에서 쓰지 않는 것 정리
+--     (놀이공간·히어로는 코드 고정, 타임슬롯·파티룸 표 대신 위 예약 규칙, 알림톡 미사용)
+-- ─────────────────────────────────────────────
+drop trigger if exists reservation_notification on public.reservations;
+drop function if exists public.enqueue_reservation_notification();
+drop table if exists public.notification_outbox;
+drop function if exists public.create_reservation(uuid,date,time,text,text,integer,integer,text,boolean);
+drop function if exists public.get_reservation_calendar(date,date);
+drop function if exists public.save_site_content(jsonb,integer,uuid);
+drop table if exists public.space_images, public.spaces, public.hero_settings, public.site_settings, public.party_rooms, public.booking_slots, public.site_content cascade;
+
+-- ─────────────────────────────────────────────
+-- 11. 트리거 연결 · 권한(RLS) — 손님/외부는 직접 접근 불가, 서버(service_role)만
+-- ─────────────────────────────────────────────
+do $$ declare name text; begin
+  foreach name in array array['admin_users','daily_sales','reservations','notices','events','popups'] loop
+    execute format('drop trigger if exists touch_updated_at on public.%I',name);
+    execute format('create trigger touch_updated_at before update on public.%I for each row execute function public.touch_updated_at()',name);
+  end loop;
+  foreach name in array array['reservations','daily_sales','notices','events','popups'] loop
+    execute format('drop trigger if exists audit_change on public.%I',name);
+    execute format('create trigger audit_change after insert or update or delete on public.%I for each row execute function public.write_audit_log()',name);
+  end loop;
+  foreach name in array array['admin_users','daily_sales','staff','attendance_days','reservations','notices','events','popups','content_revision','audit_logs'] loop
+    execute format('alter table public.%I enable row level security',name);
+    execute format('revoke all on table public.%I from anon, authenticated',name);
+    execute format('grant select,insert,update,delete on table public.%I to service_role',name);
+  end loop;
+end $$;
+-- 예전에 만든 공개 읽기 정책 제거(이제 손님 화면도 서버를 거쳐 읽습니다)
+drop policy if exists public_events on public.events;
+drop policy if exists public_popups on public.popups;
+grant usage,select on sequence public.audit_logs_id_seq to service_role;
+
+revoke all on function public.touch_updated_at(), public.rotate_admin_session(), public.guard_reservation_status(), public.write_audit_log() from public, anon, authenticated;
+revoke all on function public.authenticate_admin(text,text) from public, anon, authenticated;
+revoke all on function public.save_daily_sale(date,bigint,bigint,bigint,bigint,bigint,text,integer,uuid) from public, anon, authenticated;
+revoke all on function public.sales_summary(text,date,date) from public, anon, authenticated;
+revoke all on function public.book_reservation(uuid,date,time,time,text,text,integer,integer,text,text,boolean) from public, anon, authenticated;
+revoke all on function public.set_reservation_status(uuid,text,uuid) from public, anon, authenticated;
+revoke all on function public.save_site_content(jsonb,jsonb,jsonb,integer,uuid) from public, anon, authenticated;
+grant execute on function
+  public.authenticate_admin(text,text),
+  public.save_daily_sale(date,bigint,bigint,bigint,bigint,bigint,text,integer,uuid),
+  public.sales_summary(text,date,date),
+  public.book_reservation(uuid,date,time,time,text,text,integer,integer,text,text,boolean),
+  public.set_reservation_status(uuid,text,uuid),
+  public.save_site_content(jsonb,jsonb,jsonb,integer,uuid)
+to service_role;
+
+commit;

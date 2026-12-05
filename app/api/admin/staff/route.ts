@@ -1,14 +1,17 @@
-import { getAdminSession, noStore, sameOrigin } from "../../../lib/server/admin-auth";
+import { canManageStaff, getAdminSession, noStore, sameOrigin } from "../../../lib/server/admin-auth";
 import { getStaff, saveStaff, StaffConflict } from "../../../lib/server/staff-repository";
 import { hasSupabase } from "../../../lib/server/supabase";
 import { validateStaff } from "../../../lib/staff";
 
 const mode = () => (hasSupabase() ? "supabase" : "local");
+const forbidden = () => Response.json({ error: "직원·근태 정보는 대표 계정만 볼 수 있어요." }, { status: 403, headers: noStore });
 const fail = (error: unknown, fallback: string, status = 503) =>
   Response.json({ error: error instanceof Error ? error.message : fallback }, { status, headers: noStore });
 
 export async function GET() {
-  if (!(await getAdminSession())) return Response.json({ error: "로그인이 필요합니다." }, { status: 401, headers: noStore });
+  const session = await getAdminSession();
+  if (!session) return Response.json({ error: "로그인이 필요합니다." }, { status: 401, headers: noStore });
+  if (!canManageStaff(session)) return forbidden();
   try {
     return Response.json({ staff: await getStaff(), mode: mode() }, { headers: noStore });
   } catch (error) {
@@ -20,6 +23,7 @@ export async function PUT(request: Request) {
   if (!sameOrigin(request)) return Response.json({ error: "허용되지 않은 요청입니다." }, { status: 403, headers: noStore });
   const session = await getAdminSession();
   if (!session) return Response.json({ error: "로그인이 필요합니다." }, { status: 401, headers: noStore });
+  if (!canManageStaff(session)) return forbidden();
   if (Number(request.headers.get("content-length")) > 16384) return Response.json({ error: "요청이 너무 큽니다." }, { status: 413, headers: noStore });
   let input;
   try {

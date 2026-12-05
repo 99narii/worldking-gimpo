@@ -5,11 +5,11 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUpRight, Pause, Play } from "lucide-react";
 
-import { useSiteData } from "../lib/site-store";
+import { HERO } from "../lib/site-data";
 
 export default function Hero() {
-  const { data } = useSiteData();
-  const heroMedia = data.hero;
+  // 메인 이미지·문구는 코드 고정(app/lib/site-data.ts 의 HERO)
+  const heroMedia = HERO;
   const videoRef = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
 

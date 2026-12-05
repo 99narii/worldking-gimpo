@@ -151,3 +151,46 @@
 .staff-role-choices button.active { border-color: var(--green); background: var(--green); color: #fff; }
 .staff-role { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 4px; background: #eef3e6; color: #4e6b45; font-size: max(var(--min-font-size), 11px); font-weight: 600; vertical-align: 1px; }
 .staff-role.manager { background: var(--green); color: #fff; }
+
+/* 로그인한 관리자 이름 (상단·좌측 하단) */
+.admin-topbar-user { display: inline-flex; align-items: center; gap: 9px; color: #617455; font-weight: 600; font-size: max(var(--min-font-size), 12px); }
+.admin-topbar-user em { font-style: normal; font-weight: 600; margin-left: 7px; padding: 2px 7px; border-radius: 999px; background: #eaf1e4; color: #4e7c48; font-size: 12px; }
+.admin-user { display: flex; align-items: center; gap: 10px; width: 100%; padding-bottom: 12px; margin-bottom: 4px; border-bottom: 1px solid #dfe6d4; }
+.admin-user > span:last-child { display: flex; flex-direction: column; line-height: 1.3; min-width: 0; }
+.admin-user strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin-user small { font-size: 12px; color: #8ea17b; }
+@media (max-width: 480px) { .admin-topbar-user em { display: none; } }
+
+/* 예약 관리: 날짜 필터(비우면 전체) + 전체 보기/오늘 버튼 */
+.reservation-date-filter { display: flex; gap: 8px; align-items: stretch; }
+.reservation-date-filter input { flex: 1; min-width: 0; }
+.reservation-date-filter button { flex-shrink: 0; padding: 0 12px; white-space: nowrap; }
+@media (min-width: 1201px) { .admin-filter-bar:has(.reservation-date-filter) { grid-template-columns: 1.3fr .9fr 1.4fr; } }
+
+/* 예약 상태 카드 (누르면 해당 상태만 보기) */
+.reservation-status-cards .status-card { text-align: left; cursor: pointer; font: inherit; transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease; }
+.reservation-status-cards .status-card:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(60, 53, 77, .07); }
+.reservation-status-cards .status-card:focus-visible { outline: 2px solid #78609c; outline-offset: 2px; }
+.reservation-status-cards .status-card.pending strong { color: #c78c68; }
+.reservation-status-cards .status-card.confirmed strong { color: #5f8f52; }
+.reservation-status-cards .status-card.completed strong { color: #6f8f8f; }
+.reservation-status-cards .status-card.cancelled strong { color: #b5806f; }
+.reservation-status-cards .status-card.is-active { border: 2px solid currentColor; padding: 20px 22px; box-shadow: 0 8px 20px rgba(60, 53, 77, .08); }
+.reservation-status-cards .status-card.pending.is-active { color: #c78c68; background: #fbf1e7; }
+.reservation-status-cards .status-card.confirmed.is-active { color: #6e965d; background: #eef5e9; }
+.reservation-status-cards .status-card.completed.is-active { color: #7f9c9c; background: #edf3f3; }
+.reservation-status-cards .status-card.cancelled.is-active { color: #b58d81; background: #f7eeec; }
+
+/* 예약 종류 탭 (전체 / 단체 / 룸) */
+.reservation-kind-tabs { display: inline-flex; gap: 4px; padding: 5px; margin-bottom: 18px; border-radius: 12px; background: #f0edf5; }
+.reservation-kind-tabs button { display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 9px; background: transparent; color: #7d7590; font-size: max(var(--min-font-size), 14px); font-weight: 600; }
+.reservation-kind-tabs button:hover { color: #5c4d7a; }
+.reservation-kind-tabs button.is-active { background: #fff; color: #5c4d7a; box-shadow: 0 2px 8px rgba(60, 53, 77, .08); }
+.reservation-kind-tabs small { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: #e4def0; color: #6b5a8c; font-size: 12px; text-align: center; }
+.reservation-kind-tabs button.is-active small { background: #78609c; color: #fff; }
+@media (max-width: 480px) { .reservation-kind-tabs { display: flex; } .reservation-kind-tabs button { flex: 1; justify-content: center; padding: 10px 8px; } }
+
+/* 예전 브라우저 저장 콘텐츠 옮기기 안내 */
+.admin-legacy-import { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 20px; padding: 16px 18px; border-radius: 12px; background: #f3eefa; border: 1px solid #e3d9f0; color: #5c4d7a; }
+.admin-legacy-import > span { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 4px; font-size: max(var(--min-font-size), 13px); line-height: 1.6; }
+.admin-legacy-import strong { font-size: max(var(--min-font-size), 14px); }

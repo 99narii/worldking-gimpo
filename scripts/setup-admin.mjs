@@ -13,5 +13,5 @@ const hash = `scrypt$${salt}$${scryptSync(password, salt, 64).toString('hex')}`;
 const secret = /^WORLDKING_SESSION_SECRET=[\t ]*[\"\']?[^\s\"\']+/m.test(current) ? '' : `WORLDKING_SESSION_SECRET=${randomBytes(48).toString('hex')}\n`;
 appendFileSync('.env.local', `\n# Server-only administrator settings\nWORLDKING_ADMIN_ID=${username}\nWORLDKING_ADMIN_PASSWORD_HASH='${hash.replaceAll('$','\\$')}'\n${secret}`, { mode: 0o600 });
 mkdirSync('.local-data', { recursive: true });
-writeFileSync('.local-data/admin-access.txt', `월드킹 로컬 관리자\n주소: http://localhost:3000/admin\n아이디: ${username}\n비밀번호: ${password}\n\n이 파일과 .env.local은 Git에 등록하지 마세요.\nSupabase 연결 후에는 supabase/02-admin-account.sql로 생성한 계정을 사용합니다.\n`, { mode: 0o600 });
+writeFileSync('.local-data/admin-access.txt', `월드킹 로컬 관리자\n주소: http://localhost:3000/admin\n아이디: ${username}\n비밀번호: ${password}\n\n이 파일과 .env.local은 Git에 등록하지 마세요.\nSupabase 연결 후에는 supabase/admin-account.sql로 생성한 계정을 사용합니다.\n`, { mode: 0o600 });
 console.log('관리자 계정을 생성했습니다. 로그인 정보: .local-data/admin-access.txt');

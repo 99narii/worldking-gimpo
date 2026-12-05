@@ -6,7 +6,7 @@ import ReservationForm from "./reservation-form";
 import CalendarScroll from "./calendar-scroll";
 
 import { useSiteData } from "../lib/site-store";
-import { reservationTypes as typeLabels } from "../lib/site-data";
+import { reservationTypes as typeLabels, roomNameOf, timeLabel } from "../lib/site-data";
 
 function maskName(name: string) {
   const letters = Array.from(name.trim());
@@ -79,7 +79,7 @@ export default function ReservationCalendar() {
       <ReservationForm key={bookingDate} initialDate={bookingDate} onBooked={(reservation) => {
         const [year, month] = reservation.date.split("-").map(Number);
         setMonth(new Date(year, month - 1, 1));
-        setBooked({ date: reservation.date, time: reservation.time });
+        setBooked({ date: reservation.date, time: timeLabel(reservation) });
         setSelected(null);
         setBookingDate(null);
       }} />
@@ -137,7 +137,7 @@ export default function ReservationCalendar() {
         <div className="day-dialog-header"><div><span className="eyebrow">YOUR HAPPY DAY</span><h2 id="day-dialog-title">{selectedLabel}</h2></div><button autoFocus className="dialog-close" aria-label="예약 상세 닫기" onClick={() => setSelected(null)}><X size={21} /></button></div>
         <div className="day-dialog-summary"><span><CalendarDays size={16} /> 예약 <strong>{selectedReservations.length}건</strong></span><span><Users size={16} /> 어린이 총 <strong>{selectedReservations.reduce((sum, reservation) => sum + reservation.children, 0)}명</strong></span></div>
         <div className="day-reservation-list">
-          {selectedReservations.length ? selectedReservations.map((reservation) => <article className="day-reservation" key={reservation.id}><time>{reservation.time}</time><div><h3>{maskName(reservation.name)}<span>({reservation.children}명)</span></h3><p>어린이 {reservation.children}명 · 보호자 {reservation.adults}명{reservation.type === "party" && reservation.partyRoom ? ` · ${reservation.partyRoom}` : ""}</p></div><div className="day-reservation-badges"><span className={`reservation-type ${reservation.type}`}>{typeLabels[reservation.type]}</span><span className={`booking-state ${reservation.status === "pending" ? "is-pending" : "is-confirmed"}`}>{publicStatus(reservation.status)}</span></div></article>) : <div className="day-empty"><CalendarDays size={35} /><h3>등록된 예약 내역이 없어요</h3><p>이 날짜에 우리 가족의 하루를 계획해 보세요.</p></div>}
+          {selectedReservations.length ? selectedReservations.map((reservation) => <article className="day-reservation" key={reservation.id}><time>{timeLabel(reservation)}</time><div><h3>{maskName(reservation.name)}<span>({reservation.children}명)</span></h3><p>어린이 {reservation.children}명 · 보호자 {reservation.adults}명{reservation.type === "party" && reservation.partyRoom ? ` · ${roomNameOf(reservation.partyRoom)}` : ""}</p></div><div className="day-reservation-badges"><span className={`reservation-type ${reservation.type}`}>{typeLabels[reservation.type]}</span><span className={`booking-state ${reservation.status === "pending" ? "is-pending" : "is-confirmed"}`}>{publicStatus(reservation.status)}</span></div></article>) : <div className="day-empty"><CalendarDays size={35} /><h3>등록된 예약 내역이 없어요</h3><p>이 날짜에 우리 가족의 하루를 계획해 보세요.</p></div>}
         </div>
         {!selectedIsPast && <div className="day-dialog-footer"><p>선택한 날짜로 예약 화면이 이어집니다.</p><button className="button button-coral" onClick={() => {
           if (!selected || selectedIsPast) return;

@@ -173,3 +173,45 @@ button.board-day:focus-visible { outline-offset: -3px; }
 .minute-slots .choice small { font-size: max(var(--min-font-size), 9px); font-weight: 400; }
 .minute-slots .choice:disabled { background: #eeeee8; border-color: #e2e3dc; color: #92958b; }
 @media (prefers-reduced-motion: reduce) { .step-reveal { animation: none; } }
+
+/* ── 룸 선택 (미니룸1~4, 파티룸) ── */
+.room-choices { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.room-choices .choice { min-height: 48px; padding: 10px 4px; white-space: nowrap; }
+
+/* ── 룸 이용 시간: 30분 칸 막대 ── */
+.room-timeline { margin-top: 12px; min-width: 0; max-width: 100%; --room-cell-width: 44px; }
+.room-timeline-scroll { overflow-x: auto; padding: 2px 2px 6px; -webkit-overflow-scrolling: touch; }
+.room-timeline-grid { display: grid; grid-auto-rows: auto; row-gap: 6px; width: max-content; }
+.room-timeline-label { font-size: 12px; color: #8a8398; white-space: nowrap; transform: translateX(-2px); }
+.room-cell { height: 44px; border: 0; border-left: 1px solid #fff; background: #ece8f3; cursor: pointer; transition: background .12s ease; }
+.room-cell.is-hour { border-left: 2px solid #fff; }
+.room-timeline-grid > button:first-of-type { border-radius: 10px 0 0 10px; }
+.room-timeline-grid > button:last-of-type { border-radius: 0 10px 10px 0; }
+.room-cell:hover:not(:disabled) { background: #dcd2ec; }
+.room-cell:focus-visible { outline: 3px solid var(--coral); outline-offset: 1px; position: relative; z-index: 1; }
+.room-cell.is-selected { background: var(--green); }
+.room-cell.is-selected:hover { background: #6a5390; }
+.room-cell.is-start { border-radius: 10px 0 0 10px; }
+.room-cell.is-end { border-radius: 0 10px 10px 0; }
+.room-cell.is-start.is-end { border-radius: 10px; }
+.room-cell.is-blocked { cursor: not-allowed; background: #f6f4f9; }
+.room-cell.is-selected:disabled { cursor: default; background: var(--green); }
+.room-cell.is-busy { cursor: not-allowed; background: repeating-linear-gradient(135deg, #e3e1e6 0 6px, #d4d1d9 6px 12px); }
+.room-timeline-legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 10px; font-size: max(var(--min-font-size), 13px); color: #7d7590; }
+.room-timeline-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.room-timeline-legend i { width: 18px; height: 12px; border-radius: 3px; background: #ece8f3; }
+.room-timeline-legend i.is-selected { background: var(--green); }
+.room-timeline-legend i.is-blocked { background: #f6f4f9; border: 1px solid #e6e1ee; }
+.room-timeline-legend i.is-busy { background: repeating-linear-gradient(135deg, #e3e1e6 0 4px, #d4d1d9 4px 8px); }
+.room-timeline-status { margin-top: 12px; padding: 12px 14px; border-radius: 10px; background: #f6f3fa; color: var(--ink); font-size: max(var(--min-font-size), 15px); line-height: 1.6; }
+.room-timeline-status strong { font-size: max(var(--min-font-size), 17px); font-variant-numeric: tabular-nums; }
+.room-timeline-status span { display: block; color: #7d7590; font-size: max(var(--min-font-size), 13px); }
+@media (max-width: 800px) {
+  .room-choices { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .room-timeline { --room-cell-width: 38px; }
+  .room-cell { height: 40px; }
+}
+
+/* 넓은 시간 막대 때문에 예약 화면 전체가 넓어지지 않도록: 그리드 칸이 내용 너비로 늘어나지 않게 */
+.booking-layout > div, .booking-panel { min-width: 0; }
+.room-timeline-scroll { scrollbar-width: thin; }

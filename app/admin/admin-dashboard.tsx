@@ -2,29 +2,29 @@
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useState } from "react";
-import { ChartNoAxesCombined, UserCheck, Users, LogOut, Bell, CalendarDays, CheckCircle2, Crown, ExternalLink, Image as ImageIcon, Images, LayoutTemplate, Megaphone, Monitor, ShieldCheck } from "lucide-react";
+import { ChartNoAxesCombined, UserCheck, Users, LogOut, Bell, CalendarDays, CheckCircle2, Crown, ExternalLink, Image as ImageIcon, LayoutTemplate, Megaphone, ShieldCheck } from "lucide-react";
 import { useSiteData } from "../lib/site-store";
-import SpacesPanel from "./spaces-panel";
-import HeroPanel from "./hero-panel";
 import PublicationsPanel from "./publications-panel";
 import ReservationsPanel from "./reservations-panel";
 import SalesPanel from "./sales-panel";
 import AttendancePanel from "./attendance-panel";
+import LegacyImport from "./legacy-import";
 import StaffPanel from "./staff-panel";
 
 const tabs = [
   { id: "sales", label: "매출 · 정산", icon: ChartNoAxesCombined, title: "매일의 매출을 한눈에 확인해요", description: "일일 매출을 기록하고 주·월·요일·연도별 흐름을 살펴보세요." },
   { id: "staff", label: "직원 관리", icon: Users, title: "함께 일하는 동료를 관리해요", description: "직원 연락처, 고정 근무 요일·시간, 급여 계좌와 신고 유형을 관리합니다." }, { id: "attendance", label: "근태 관리", icon: UserCheck, title: "함께 일하는 사람들의 하루", description: "날짜별로 직원 출퇴근을 표에 한 번에 입력하고 월별 근무시간을 확인합니다." }, { id: "reservations", label: "예약 관리", icon: CalendarDays, title: "오늘도, 즐거운 하루를 준비해요", description: "방문 일정을 확인하고 예약을 승인해 주세요." },
-  { id: "spaces", label: "놀이공간", icon: Images, title: "즐거운 공간을 소개해 주세요", description: "공간과 사진을 등록하고 보여지는 순서를 관리합니다." },
-  { id: "hero", label: "메인 히어로", icon: Monitor, title: "월드킹의 첫인상을 만들어요", description: "홈페이지 첫 화면의 이미지, 영상과 문구를 관리합니다." },
   { id: "popups", label: "팝업 관리", icon: LayoutTemplate, title: "꼭 전하고 싶은 이야기", description: "방문 고객에게 보여 줄 팝업과 노출 기간을 관리합니다." },
   { id: "events", label: "이벤트 관리", icon: ImageIcon, title: "특별한 즐거움을 전해요", description: "소식 페이지 상단의 정사각형 이벤트 이미지를 관리합니다." },
   { id: "news", label: "소식 관리", icon: Megaphone, title: "월드킹의 새로운 소식을 전해요", description: "소식을 등록하고 중요한 안내를 상단에 고정합니다." },
 ] as const;
 type Tab = typeof tabs[number]["id"];
-export default function AdminDashboard() {
+// 직원 관리·근태 관리는 대표(owner) 계정에만 보입니다. 서버 API도 같은 기준으로 막혀 있습니다.
+const STAFF_TABS: readonly string[] = ["staff", "attendance"];
+export default function AdminDashboard({ canManageStaff, adminName, roleLabel }: { canManageStaff: boolean; adminName: string; roleLabel: string }) {
+  const visibleTabs = canManageStaff ? tabs : tabs.filter((item) => !STAFF_TABS.includes(item.id));
   const router = useRouter();
-  const { data, ready, error } = useSiteData();
+  const { data, ready, error, revision } = useSiteData("admin");
   const [tab, setTab] = useState<Tab>("reservations");
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ message: string; error: boolean } | null>(null);
@@ -38,9 +38,9 @@ export default function AdminDashboard() {
     catch (error) { setFeedback({ message: error instanceof Error ? error.message : "저장하지 못했습니다. 다시 시도해 주세요.", error: true }); }
     finally { setBusy(false); }
   }
-  return <div className="admin-app"><aside className="admin-sidebar"><Link href="/" className="admin-logo"><Crown size={29} fill="currentColor" /><span>WORLD<span>KING</span><small>GIMPO · ADMIN</small></span></Link><div className="admin-sidebar-label">WORKSPACE</div><nav aria-label="관리자 메뉴">{tabs.map((item) => <button className={tab === item.id ? "active" : ""} key={item.id} onClick={() => { setTab(item.id); setFeedback(null); }} disabled={busy} aria-current={tab === item.id ? "page" : undefined}><item.icon size={19} /><span>{item.label}</span>{item.id === "reservations" && <small>{data.reservations.filter((reservation) => reservation.status === "pending").length}</small>}</button>)}</nav><div className="admin-sidebar-bottom"><ShieldCheck size={22} /><strong>월드킹 김포점</strong><span>행복한 하루를 만드는 관리 공간</span><Link href="/" target="_blank">홈페이지 보기 <ExternalLink size={14} /></Link></div></aside><div className="admin-main"><header className="admin-topbar"><span>관리자 <i>/</i> <strong>{current.label}</strong></span><div><Bell size={18} /><button className="admin-logout" onClick={async () => {
+  return <div className="admin-app"><aside className="admin-sidebar"><Link href="/" className="admin-logo"><Crown size={29} fill="currentColor" /><span>WORLD<span>KING</span><small>GIMPO · ADMIN</small></span></Link><div className="admin-sidebar-label">WORKSPACE</div><nav aria-label="관리자 메뉴">{visibleTabs.map((item) => <button className={tab === item.id ? "active" : ""} key={item.id} onClick={() => { setTab(item.id); setFeedback(null); }} disabled={busy} aria-current={tab === item.id ? "page" : undefined}><item.icon size={19} /><span>{item.label}</span>{item.id === "reservations" && <small>{data.reservations.filter((reservation) => reservation.status === "pending").length}</small>}</button>)}</nav><div className="admin-sidebar-bottom"><div className="admin-user"><span className="admin-avatar" aria-hidden="true">{adminName.slice(0, 1)}</span><span><strong>{adminName}</strong><small>{roleLabel}</small></span></div><ShieldCheck size={22} /><strong>월드킹 김포점</strong><span>행복한 하루를 만드는 관리 공간</span><Link href="/" target="_blank">홈페이지 보기 <ExternalLink size={14} /></Link></div></aside><div className="admin-main"><header className="admin-topbar"><span>관리자 <i>/</i> <strong>{current.label}</strong></span><div><span className="admin-topbar-user" title={`${adminName} (${roleLabel})`}><span className="admin-avatar" aria-hidden="true">{adminName.slice(0, 1)}</span><span>{adminName}<em>{roleLabel}</em></span></span><Bell size={18} /><button className="admin-logout" onClick={async () => {
         const response = await fetch("/api/admin/logout", { method: "POST" });
         if (response.ok) { router.replace("/admin/login"); router.refresh(); }
         else setFeedback({ message: "로그아웃하지 못했습니다. 다시 시도해 주세요.", error: true });
-      }}><LogOut size={15} /><span>로그아웃</span></button></div></header><main className="admin-content"><div className="admin-page-heading"><div><span className="eyebrow">WORLDKING MANAGEMENT</span><h1>{current.title}</h1><p>{current.description}</p></div><Link className="admin-secondary" href={tab === "spaces" ? "/gallery" : tab === "news" || tab === "events" ? "/notice" : tab === "reservations" ? "/reservation" : "/"} target="_blank">화면 보기 <ExternalLink size={15} /></Link></div>{feedback && <div className={`admin-feedback ${feedback.error ? "is-error" : ""}`} role={feedback.error ? "alert" : "status"}><CheckCircle2 size={18} />{feedback.message}<button aria-label="알림 닫기" onClick={() => setFeedback(null)}>×</button></div>}{error && <div role="alert" className="admin-error">{error}</div>}{!ready ? <div className="admin-card admin-empty" role="status">관리 데이터를 불러오고 있어요…</div> : <fieldset className="admin-workspace" disabled={busy || !!error} aria-busy={busy}>{tab === "sales" && <SalesPanel />}{tab === "attendance" && <AttendancePanel />}{tab === "staff" && <StaffPanel />}{tab === "reservations" && <ReservationsPanel reservations={data.reservations} run={run} />}{tab === "spaces" && <SpacesPanel spaces={data.spaces} run={run} />}{tab === "hero" && <HeroPanel hero={data.hero} run={run} />}{(tab === "news" || tab === "events" || tab === "popups") && <PublicationsPanel key={tab} kind={tab} site={data} run={run} />}</fieldset>}<footer className="admin-footer">WORLDKING GIMPO <span>아이의 즐거운 하루를 함께 만듭니다.</span></footer></main></div></div>;
+      }}><LogOut size={15} /><span>로그아웃</span></button></div></header><main className="admin-content"><div className="admin-page-heading"><div><span className="eyebrow">WORLDKING MANAGEMENT</span><h1>{current.title}</h1><p>{current.description}</p></div><Link className="admin-secondary" href={tab === "news" || tab === "events" ? "/notice" : tab === "reservations" ? "/reservation" : "/"} target="_blank">화면 보기 <ExternalLink size={15} /></Link></div><LegacyImport revision={revision} ready={ready && !error} run={run} />{feedback && <div className={`admin-feedback ${feedback.error ? "is-error" : ""}`} role={feedback.error ? "alert" : "status"}><CheckCircle2 size={18} />{feedback.message}<button aria-label="알림 닫기" onClick={() => setFeedback(null)}>×</button></div>}{error && <div role="alert" className="admin-error">{error}</div>}{!ready ? <div className="admin-card admin-empty" role="status">관리 데이터를 불러오고 있어요…</div> : <fieldset className="admin-workspace" disabled={busy || !!error} aria-busy={busy}>{tab === "sales" && <SalesPanel />}{canManageStaff && tab === "attendance" && <AttendancePanel />}{canManageStaff && tab === "staff" && <StaffPanel />}{tab === "reservations" && <ReservationsPanel reservations={data.reservations} run={run} />}{(tab === "news" || tab === "events" || tab === "popups") && <PublicationsPanel key={tab} kind={tab} site={data} run={run} />}</fieldset>}<footer className="admin-footer">WORLDKING GIMPO <span>아이의 즐거운 하루를 함께 만듭니다.</span></footer></main></div></div>;
 }

@@ -1,11 +1,12 @@
 "use client";
 import { useState } from "react";
-import { newId, updateSite, useSiteData } from "../lib/site-store";
-import { partyRooms, type Reservation } from "../lib/site-data";
-import { ArrowRight, ChevronLeft, ChevronRight, Minus, Plus } from "lucide-react";
+import { createReservation, newId, useSiteData } from "../lib/site-store";
+import { rooms, type Reservation } from "../lib/site-data";
+import RoomTimeline, { durationLabel } from "./room-timeline";
+import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 
 import { formatMobilePhone, isValidMobilePhone } from "../lib/reservation-contact";
-import { bookedChildren, SLOT_CAPACITY, assertReservationCapacity, partyRoomTaken } from "../lib/reservation-capacity";
+import { bookedChildren, MAX_ADULTS, SLOT_CAPACITY, assertReservationCapacity, roomBusy } from "../lib/reservation-capacity";
 
 function localDate(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -30,12 +31,15 @@ export default function ReservationForm({
   );
   const [date, setDate] = useState(initialDate);
   const [time, setTime] = useState("");
+  // 룸 예약은 시작~종료 시간을 막대에서 고릅니다.
+  const [endTime, setEndTime] = useState("");
   const [hour, setHour] = useState("");
   const [kind, setKind] = useState("");
   const [partyRoom, setPartyRoom] = useState("");
   const [kidsInput, setKidsInput] = useState("");
   const kids = Number(kidsInput);
-  const [adults, setAdults] = useState(1);
+  const [adultsInput, setAdultsInput] = useState("");
+  const adults = Number(adultsInput);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [consent, setConsent] = useState(false);
@@ -54,12 +58,25 @@ export default function ReservationForm({
         : !/^[0-9]+$/.test(kidsInput) || !Number.isInteger(kids) || kids < 10
           ? "어린이 인원은 10~200명 사이의 숫자로 입력해 주세요."
           : "";
+  // 보호자는 1명 이상, 100명 미만(최대 99명)
+  const adultsError =
+    adultsInput === ""
+      ? "보호자 인원을 입력해 주세요."
+      : !/^[0-9]+$/.test(adultsInput) || adults < 1 || adults > MAX_ADULTS
+        ? `보호자 인원은 1~${MAX_ADULTS}명 사이의 숫자로 입력해 주세요.`
+        : "";
   const availableSlots = slots.map((slot) => ({ time: slot, booked: bookedChildren(data.reservations, date, slot) }));
-  const isFull = (slot: string) =>
-    (availableSlots.find((item) => item.time === slot)?.booked ?? 0) >= SLOT_CAPACITY ||
-    (kind === "파티룸 예약" && !!partyRoom && partyRoomTaken(data.reservations, date, slot, partyRoom));
+  const isRoom = kind === "룸 예약";
+  const isFull = (slot: string) => (availableSlots.find((item) => item.time === slot)?.booked ?? 0) >= SLOT_CAPACITY;
   const hourFull = (value: string) => minuteOptions.every((minute) => isFull(`${value}:${minute}`));
-  const timeAvailable = !!date && !!time && slots.includes(time) && !isFull(time);
+  const timeAvailable = isRoom
+    ? !!date && !!time && !!endTime && !roomBusy(data.reservations, date, partyRoom, time, endTime)
+    : !!date && !!time && slots.includes(time) && !isFull(time);
+  const resetTime = () => {
+    setHour("");
+    setTime("");
+    setEndTime("");
+  };
   const firstDay = month.getDay();
   const lastDay = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
   const dateLabel = date ? `${Number(date.split("-")[1])}월 ${Number(date.split("-")[2])}일` : "날짜를 선택해 주세요";
@@ -78,8 +95,12 @@ export default function ReservationForm({
       setError("방문 날짜와 시간을 모두 선택해 주세요.");
       return;
     }
-    if (kind === "파티룸 예약" && !partyRooms.some((room) => room === partyRoom)) {
-      setError("파티룸을 선택해 주세요.");
+    if (isRoom && !rooms.some((room) => room === partyRoom)) {
+      setError("룸을 선택해 주세요.");
+      return;
+    }
+    if (adultsError) {
+      setError(adultsError);
       return;
     }
     if (kidsError) {
@@ -118,14 +139,13 @@ export default function ReservationForm({
         phone,
         children: kids,
         adults,
-        type: kind === "파티룸 예약" ? "party" : "group",
-        ...(kind === "파티룸 예약" ? { partyRoom } : {}),
+        type: isRoom ? "party" : "group",
+        ...(isRoom ? { partyRoom, endTime } : {}),
         status: "pending",
       };
-      await updateSite((site) => {
-        assertReservationCapacity(site.reservations, reservation);
-        return { ...site, reservations: [...site.reservations, reservation] };
-      });
+      // 화면에서 먼저 확인하고, 서버(DB)에서 잠금을 걸고 한 번 더 확인합니다.
+      assertReservationCapacity(data.reservations, reservation);
+      await createReservation(reservation, consent);
       onBooked(reservation);
     } catch (error) {
       setError(error instanceof Error ? error.message : "저장하지 못했습니다. 다시 시도해 주세요.");
@@ -143,7 +163,7 @@ export default function ReservationForm({
               <span className="step-number">01</span> 어떤 하루를 보내고 싶으세요?
             </h2>
             <div className="booking-types">
-              {["단체 예약", "파티룸 예약"].map((item) => (
+              {["단체 예약", "룸 예약"].map((item) => (
                 <button
                   type="button"
                   key={item}
@@ -152,8 +172,7 @@ export default function ReservationForm({
                   onClick={() => {
                     setKind(item);
                     setPartyRoom("");
-                    setHour("");
-                    setTime("");
+                    resetTime();
                     setError("");
                   }}
                 >
@@ -161,32 +180,30 @@ export default function ReservationForm({
                 </button>
               ))}
             </div>
-            {kind === "파티룸 예약" && (
-              <label className="party-room-field">
-                <span className="field-label">파티룸 선택</span>
-                <select
-                  required
-                  value={partyRoom}
-                  onChange={(event) => {
-                    setPartyRoom(event.target.value);
-                    setHour("");
-                    setTime("");
-                    setError("");
-                  }}
-                >
-                  <option value="" disabled>
-                    이용할 룸을 선택해 주세요
-                  </option>
-                  {partyRooms.map((room) => (
-                    <option value={room} key={room}>
+            {isRoom && (
+              <div className="party-room-field step-reveal">
+                <span className="field-label">룸 선택</span>
+                <div className="room-choices" role="group" aria-label="룸 선택">
+                  {rooms.map((room) => (
+                    <button
+                      type="button"
+                      key={room}
+                      className={`choice ${partyRoom === room ? "active" : ""}`}
+                      aria-pressed={partyRoom === room}
+                      onClick={() => {
+                        setPartyRoom(room);
+                        resetTime();
+                        setError("");
+                      }}
+                    >
                       {room}
-                    </option>
+                    </button>
                   ))}
-                </select>
-              </label>
+                </div>
+              </div>
             )}
           </section>
-          {kind && (kind !== "파티룸 예약" || partyRoom) && (
+          {kind && (!isRoom || partyRoom) && (
             <section className="booking-panel step-reveal">
               <h2>
                 <span className="step-number">02</span> 날짜와 시간을 골라 주세요
@@ -228,8 +245,7 @@ export default function ReservationForm({
                       aria-pressed={date === value}
                       onClick={() => {
                         setDate(value);
-                        setHour("");
-                        setTime("");
+                        resetTime();
                         setError("");
                       }}
                     >
@@ -238,7 +254,25 @@ export default function ReservationForm({
                   );
                 })}
               </div>
-              {date && (
+              {date && isRoom && (
+                <div className="step-reveal">
+                  <span className="field-label">{partyRoom} 이용 시간</span>
+                  <RoomTimeline
+                    reservations={data.reservations}
+                    date={date}
+                    room={partyRoom}
+                    start={time}
+                    end={endTime}
+                    disabled={!ready || !!storageError}
+                    onChange={(start, end) => {
+                      setTime(start);
+                      setEndTime(end);
+                      setError("");
+                    }}
+                  />
+                </div>
+              )}
+              {date && !isRoom && (
                 <div className="step-reveal">
                   <span className="field-label">방문 시간</span>
                   <p className="slot-help">
@@ -335,30 +369,34 @@ export default function ReservationForm({
                     {kidsError || "10~200명까지 입력 가능하며, 초과 예약은 매장에 문의해 주세요."}
                   </small>
                 </label>
-                <div>
-                  <span id="guardian-count-label" className="field-label">
-                    보호자
+                <label>
+                  <span className="field-label">보호자</span>
+                  <span className="guest-number">
+                    <input
+                      aria-label="보호자 인원"
+                      aria-describedby="adults-count-hint"
+                      aria-invalid={!!adultsError}
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]+"
+                      required
+                      value={adultsInput}
+                      ref={(input) => {
+                        input?.setCustomValidity(adultsError);
+                      }}
+                      onChange={(event) => {
+                        if (/^[0-9]*$/.test(event.target.value)) {
+                          setAdultsInput(Number(event.target.value) > MAX_ADULTS ? String(MAX_ADULTS) : event.target.value);
+                          setError("");
+                        }
+                      }}
+                    />
+                    <span aria-hidden="true">명</span>
                   </span>
-                  <div className="counter guardian-counter" role="group" aria-labelledby="guardian-count-label">
-                    <button
-                      aria-label="보호자 인원 줄이기"
-                      type="button"
-                      disabled={adults <= 1}
-                      onClick={() => setAdults((value) => Math.max(1, value - 1))}
-                    >
-                      <Minus size={16} />
-                    </button>
-                    <strong aria-live="polite">{adults}명</strong>
-                    <button
-                      aria-label="보호자 인원 늘리기"
-                      type="button"
-                      disabled={adults >= 50}
-                      onClick={() => setAdults((value) => Math.min(50, value + 1))}
-                    >
-                      <Plus size={16} />
-                    </button>
-                  </div>
-                </div>
+                  <small id="adults-count-hint" className={`guest-count-hint${adultsError ? " guest-count-error" : ""}`} aria-live="polite">
+                    {adultsError || `1~${MAX_ADULTS}명까지 입력 가능해요.`}
+                  </small>
+                </label>
               </div>
               <div className="field-row">
                 <label>
@@ -416,7 +454,7 @@ export default function ReservationForm({
             <span>예약 종류</span>
             <strong>{kind || "종류를 선택해 주세요"}</strong>
           </div>
-          {kind === "파티룸 예약" && (
+          {isRoom && (
             <div className="summary-row">
               <span>선택한 룸</span>
               <strong>{partyRoom || "룸을 선택해 주세요"}</strong>
@@ -428,12 +466,12 @@ export default function ReservationForm({
           </div>
           <div className="summary-row">
             <span>방문 시간</span>
-            <strong>{timeAvailable ? time : "시간을 선택해 주세요"}</strong>
+            <strong>{!timeAvailable ? "시간을 선택해 주세요" : isRoom ? `${time} – ${endTime} (${durationLabel(time, endTime)})` : time}</strong>
           </div>
           <div className="summary-row">
             <span>방문 인원</span>
             <strong>
-              어린이 {kidsInput || "—"}명 · 보호자 {adults}명
+              어린이 {kidsInput || "—"}명 · 보호자 {adultsInput || "—"}명
             </strong>
           </div>
           <hr />

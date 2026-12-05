@@ -4,6 +4,7 @@
 // - 근태 기록은 직원 이름으로 연결되므로 직원 ID가 바뀌어도 문제없습니다.
 import { readFile } from "node:fs/promises";
 import { createClient } from "@supabase/supabase-js";
+import WebSocket from "ws";
 
 const url = process.env.SUPABASE_URL;
 const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -11,7 +12,7 @@ if (!url || !key) {
   console.error("SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY 가 없습니다. .env.local 에서 주석(#)을 풀었는지 확인하세요.");
   process.exit(1);
 }
-const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false }, realtime: { transport: WebSocket } });
 
 async function readJson(name) {
   try {
@@ -23,8 +24,8 @@ async function readJson(name) {
 }
 
 const { data: admins, error: adminError } = await db.from("admin_users").select("id,username").eq("enabled", true).limit(1);
-if (adminError) throw new Error(`admin_users 조회 실패 (00-setup-all.sql 실행 여부 확인): ${adminError.message}`);
-if (!admins.length) throw new Error("관리자 계정이 없습니다. 먼저 02-admin-account.sql 을 실행하세요.");
+if (adminError) throw new Error(`admin_users 조회 실패 (schema.sql 실행 여부 확인): ${adminError.message}`);
+if (!admins.length) throw new Error("관리자 계정이 없습니다. 먼저 admin-account.sql 을 실행하세요.");
 const actor = admins[0].id;
 
 // 직원

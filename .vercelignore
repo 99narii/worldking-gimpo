@@ -1,0 +1,7 @@
+# 배포 파일에 비밀값·로컬 데이터가 올라가지 않도록
+.env*
+!.env.example
+.local-data
+.next
+node_modules
+codex.md
