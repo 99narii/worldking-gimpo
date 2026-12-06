@@ -2,7 +2,7 @@ import { noStore } from "../../lib/server/admin-auth";
 import { getAttendance } from "../../lib/server/attendance-repository";
 import { getStaffSession } from "../../lib/server/staff-session";
 import { type ScheduleDay, workedMinutes } from "../../lib/attendance";
-import { fixedShift, monthDates } from "../../lib/staff";
+import { fixedShift, maskAccountTail, monthDates } from "../../lib/staff";
 import { calculatePay } from "../../lib/payroll";
 
 // GET ?month=YYYY-MM → the signed-in employee's own month. Saved attendance wins; unsaved days fall back to the fixed schedule.
@@ -46,6 +46,10 @@ export async function GET(request: Request) {
         pay,
         minutes,
         workDays: days.filter((day) => day.minutes > 0).length,
+        // 본인 급여 계좌. 끝 3자리는 가려서 보냅니다.
+        account: person.accountNumber
+          ? { bank: person.bank, number: maskAccountTail(person.accountNumber), holder: person.accountHolder || person.name }
+          : null,
       },
       { headers: noStore },
     );

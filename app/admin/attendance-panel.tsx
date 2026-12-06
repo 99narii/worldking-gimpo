@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CalendarCheck, ChevronLeft, ChevronRight, ClipboardCopy, Clock3, Plus, RotateCcw, Save, Trash2, UserPlus } from "lucide-react";
+import { CalendarCheck, CalendarDays, ChevronLeft, Table2, ChevronRight, ClipboardCopy, Clock3, Plus, RotateCcw, Save, Trash2, UserPlus } from "lucide-react";
 import {
   type AttendanceDay,
   type AttendanceEntry,
@@ -15,9 +15,10 @@ import {
   summarizeStaff,
   workedMinutes,
 } from "../lib/attendance";
-import { fixedShift, type Staff, taxTypes, won } from "../lib/staff";
+import { fixedShift, shiftOn, type Staff, taxTypes, weekdayOf, won } from "../lib/staff";
 import { calculatePay, monthlyBase, type PayBreakdown } from "../lib/payroll";
 import { EmptyState } from "./admin-ui";
+import AttendanceCalendar from "./attendance-calendar";
 
 type Defaults = { start: string; end: string; breakMinutes: number };
 const COLUMNS = ["name", "status", "start", "end", "breakMinutes", "note"] as const;
@@ -28,7 +29,8 @@ const monthEnd = (date: string) => shiftDate(`${shiftDate(monthStart(date), 32).
 const dateLabel = (date: string) => `${Number(date.slice(5, 7))}월 ${Number(date.slice(8))}일 (${weekdays[new Date(`${date}T00:00:00Z`).getUTCDay()]})`;
 const blankRow = (defaults: Defaults, name = ""): AttendanceEntry => ({ id: rowId(), name, status: "work", start: defaults.start, end: defaults.end, breakMinutes: defaults.breakMinutes, note: "" });
 const clone = (entries: AttendanceEntry[]) => entries.map((entry) => ({ ...entry }));
-const fromStaff = (person: Staff): AttendanceEntry => ({ id: rowId(), name: person.name, status: "work", start: person.start, end: person.end, breakMinutes: person.breakMinutes, note: "" });
+/** 그 날짜 요일의 고정 근무 시간으로 행을 만듭니다(요일별 시간 반영). */
+const fromStaff = (person: Staff, date: string): AttendanceEntry => ({ id: rowId(), name: person.name, status: "work", ...shiftOn(person, weekdayOf(date)), note: "" });
 /** Staff employed on this date whose fixed weekdays include it, in their fixed hours. */
 const scheduledFor = (date: string, staff: Staff[]) =>
   staff.flatMap((person) => {
@@ -36,10 +38,13 @@ const scheduledFor = (date: string, staff: Staff[]) =>
     return shift ? [{ ...shift, id: rowId() }] : [];
   });
 
-export default function AttendancePanel() {
+/** canSeePay=false(매니저): 급여·기본급·공제 등 금액은 보이지 않고 근무시간·지각·조퇴·결근만 보입니다. */
+export default function AttendancePanel({ canSeePay }: { canSeePay: boolean }) {
   const router = useRouter();
   const [today] = useState(koreaDate);
   const [date, setDate] = useState(today);
+  // 표 입력 / 전체 근무자 달력 전환
+  const [view, setView] = useState<"table" | "calendar">("table");
   const [days, setDays] = useState<Record<string, AttendanceDay>>({});
   const [loadedMonths, setLoadedMonths] = useState<string[]>([]);
   const [rows, setRows] = useState<AttendanceEntry[]>([]);
@@ -128,13 +133,15 @@ export default function AttendancePanel() {
     tableRef.current?.querySelector<HTMLElement>(`[data-row="${target.row}"][data-col="${target.column}"]`)?.focus();
   }, [rows]);
 
+  /** 날짜 이동. 저장 안 한 입력이 있어 사용자가 취소하면 false. */
   function openDate(next: string) {
-    if (!next || next === date) return;
-    if (dirty && !window.confirm("저장하지 않은 근태 입력이 있습니다. 이동하면 입력 내용이 사라집니다. 이동할까요?")) return;
+    if (!next || next === date) return true;
+    if (dirty && !window.confirm("저장하지 않은 근태 입력이 있습니다. 이동하면 입력 내용이 사라집니다. 이동할까요?")) return false;
     setDate(next);
     setError("");
     setFeedback("");
     showDay(next, days, staff);
+    return true;
   }
 
   function update(index: number, patch: Partial<AttendanceEntry>) {
@@ -154,7 +161,7 @@ export default function AttendancePanel() {
         ...current,
         ...names.slice(0, room).map((name) => {
           const person = staff.find((item) => item.name === name);
-          return person ? fromStaff(person) : blankRow(defaults, name);
+          return person ? fromStaff(person, date) : blankRow(defaults, name);
         }),
       ];
     });
@@ -348,15 +355,19 @@ export default function AttendancePanel() {
         </p>
       )}
 
-      <div className="attendance-stats" aria-label={`${monthLabel} 근무 요약`}>
-        <div className="is-total">
-          <span>{monthLabel} 총 급여 (세전 · 주휴 포함)</span>
-          <strong>{won(monthPay)}</strong>
-        </div>
-        <div>
-          <span>{monthLabel} 실지급 합계 (공제 후)</span>
-          <strong>{won(monthNet)}</strong>
-        </div>
+      <div className={`attendance-stats ${canSeePay ? "" : "is-compact"}`} aria-label={`${monthLabel} 근무 요약`}>
+        {canSeePay && (
+          <>
+            <div className="is-total">
+              <span>{monthLabel} 총 급여 (세전 · 주휴 포함)</span>
+              <strong>{won(monthPay)}</strong>
+            </div>
+            <div>
+              <span>{monthLabel} 실지급 합계 (공제 후)</span>
+              <strong>{won(monthNet)}</strong>
+            </div>
+          </>
+        )}
         <div>
           <span>
             {monthLabel} 총 근무 · {summary.filter((item) => item.days).length}명
@@ -371,6 +382,31 @@ export default function AttendancePanel() {
         </div>
       </div>
 
+      <div className="attendance-view-toggle" role="tablist" aria-label="근태 보기">
+        <button type="button" role="tab" aria-selected={view === "table"} className={view === "table" ? "is-active" : ""} onClick={() => setView("table")}>
+          <Table2 size={16} /> 표 입력
+        </button>
+        <button type="button" role="tab" aria-selected={view === "calendar"} className={view === "calendar" ? "is-active" : ""} onClick={() => setView("calendar")}>
+          <CalendarDays size={16} /> 근무 달력
+        </button>
+      </div>
+
+      {view === "calendar" && (
+        <AttendanceCalendar
+          month={month}
+          today={today}
+          selected={date}
+          days={days}
+          staff={staff}
+          loading={loading}
+          onPick={(next) => {
+            if (openDate(next)) setView("table");
+          }}
+          onMonth={(next) => openDate(`${next}-01`)}
+        />
+      )}
+
+      {view === "table" && (
       <section className="admin-card attendance-entry">
         <div className="attendance-toolbar">
           <div className="attendance-date">
@@ -501,7 +537,7 @@ export default function AttendancePanel() {
                           value={row.name}
                           onChange={(event) => {
                             const person = staff.find((item) => item.name === event.target.value.trim());
-                            update(index, person && row.name !== person.name ? { name: event.target.value, start: person.start, end: person.end, breakMinutes: person.breakMinutes } : { name: event.target.value });
+                            update(index, person && row.name !== person.name ? { name: event.target.value, ...shiftOn(person, weekdayOf(date)) } : { name: event.target.value });
                           }}
                           {...cell(index, "name")}
                         />
@@ -566,11 +602,12 @@ export default function AttendancePanel() {
           </button>
         </div>
       </section>
+      )}
 
       <section className="admin-card">
         <div className="admin-card-heading">
-          <h2>{monthLabel} 직원별 근무 · 급여</h2>
-          <span>저장된 기록 기준 · 세전 {won(monthPay)} · 실지급 {won(monthNet)}</span>
+          <h2>{monthLabel} 직원별 근무{canSeePay ? " · 급여" : ""}</h2>
+          <span>저장된 기록 기준{canSeePay ? ` · 세전 ${won(monthPay)} · 실지급 ${won(monthNet)}` : ""}</span>
         </div>
         {!summary.length ? (
           <EmptyState>이번 달 저장된 근태가 없습니다.</EmptyState>
@@ -582,11 +619,15 @@ export default function AttendancePanel() {
                   <th>직원</th>
                   <th>신고</th>
                   <th>근무</th>
-                  <th>기본급</th>
-                  <th>주휴수당</th>
-                  <th>세전 합계</th>
-                  <th>공제</th>
-                  <th>실지급</th>
+                  {canSeePay && (
+                    <>
+                      <th>기본급</th>
+                      <th>주휴수당</th>
+                      <th>세전 합계</th>
+                      <th>공제</th>
+                      <th>실지급</th>
+                    </>
+                  )}
                   <th>지각·조퇴·결근</th>
                 </tr>
               </thead>
@@ -597,7 +638,9 @@ export default function AttendancePanel() {
                       {item.name}
                       {item.person && (
                         <small className="attendance-wage">
-                          {item.person.role === "manager" ? `매니저 · 월급 ${won(item.person.monthlySalary)}` : `크루 · 시급 ${won(item.person.hourlyWage)}`}
+                          {canSeePay
+                            ? item.person.role === "manager" ? `매니저 · 월급 ${won(item.person.monthlySalary)}` : `크루 · 시급 ${won(item.person.hourlyWage)}`
+                            : item.person.role === "manager" ? "매니저" : "크루"}
                         </small>
                       )}
                     </th>
@@ -605,6 +648,8 @@ export default function AttendancePanel() {
                     <td>
                       {item.days}일 · <strong>{formatMinutes(item.minutes)}</strong>
                     </td>
+                    {canSeePay && (
+                    <>
                     <td>
                       {item.pay ? won(item.pay.basePay) : "—"}
                       {item.pay?.proratedDays && <small className="attendance-wage">일할 {item.pay.proratedDays.employed}/{item.pay.proratedDays.total}일</small>}
@@ -615,6 +660,8 @@ export default function AttendancePanel() {
                       {item.pay?.totalDeduction ? `- ${won(item.pay.totalDeduction)}` : "—"}
                     </td>
                     <td className="pay">{item.pay ? won(item.pay.net) : "—"}</td>
+                    </>
+                    )}
                     <td>{[item.late && `지각 ${item.late}`, item.early && `조퇴 ${item.early}`, item.absent && `결근 ${item.absent}`].filter(Boolean).join(" · ") || "—"}</td>
                   </tr>
                 ))}
@@ -624,22 +671,28 @@ export default function AttendancePanel() {
                   <th>합계</th>
                   <td />
                   <td>{formatMinutes(monthMinutes)}</td>
-                  <td>{won(total("basePay"))}</td>
-                  <td>{won(total("weeklyHolidayPay"))}</td>
-                  <td>{won(monthPay)}</td>
-                  <td>- {won(total("totalDeduction"))}</td>
-                  <td className="pay">{won(monthNet)}</td>
+                  {canSeePay && (
+                    <>
+                      <td>{won(total("basePay"))}</td>
+                      <td>{won(total("weeklyHolidayPay"))}</td>
+                      <td>{won(monthPay)}</td>
+                      <td>- {won(total("totalDeduction"))}</td>
+                      <td className="pay">{won(monthNet)}</td>
+                    </>
+                  )}
                   <td />
                 </tr>
               </tfoot>
             </table>
           </div>
         )}
+        {canSeePay && (
         <p className="admin-hint">
           기본급 = 크루는 근무시간 × 현재 시급, 매니저는 월급(월 중 입사·퇴사 시 재직일수로 일할 계산). 매니저는 근태 입력이 없어도 재직한 달이면 이 표와 합계에 포함됩니다. 크루 주휴수당은 월~일 한 주에 15시간 이상 근무하고 결근이 없을 때 min(주 근무시간, 40)/40 × 8시간분이며, 그 주의 일요일이 속한 달에 포함됩니다.
           공제는 직원별 신고 유형 기준(4대보험 근로자 부담분 · 3.3% · 일용직 고용보험/소득세)이고 근로소득세(간이세액)와 연장·야간수당은 빠져 있습니다. 공제 금액에 마우스를 올리면 항목별 금액이 보입니다.
           {unregistered > 0 && ` 직원 관리에 없는 이름 ${unregistered}명은 시급이 없어 합계에서 빠졌습니다.`}
         </p>
+        )}
       </section>
     </div>
   );

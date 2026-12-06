@@ -6,8 +6,9 @@ import ComfortSection from "../components/comfort-section";
 import NoticeContent from "./notice-content";
 
 export const metadata: Metadata = {
-  title: "특별한 즐거움",
-  description: "월드킹 김포점 이용 요금과 이용 안내, 이벤트와 새로운 소식을 한곳에서 확인하세요.",
+  title: "이용 요금 · 이벤트",
+  description: "김포 키즈카페 월드킹 김포점 이용 요금(어린이 1시간·2시간·종일권, 파티룸·미니룸), 이용 안내와 이벤트·새 소식을 확인하세요.",
+  alternates: { canonical: "/notice" },
 };
 
 export default function Notice() {

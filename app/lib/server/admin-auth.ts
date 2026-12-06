@@ -11,6 +11,8 @@ export type AdminRole = "owner" | "manager";
 export type AdminSession = { id: string; username: string; version: string; expires: number; role: AdminRole; displayName: string };
 /** 직원 관리·근태 관리(급여·계좌·연락처)는 owner 계정만 볼 수 있습니다. */
 export const canManageStaff = (session: AdminSession | null) => session?.role === "owner";
+/** 근태 관리(출퇴근 기록)는 매니저도 볼 수 있습니다. 급여·계좌 등 돈 정보는 owner만. */
+export const canViewAttendance = (session: AdminSession | null) => session?.role === "owner" || session?.role === "manager";
 function secret() {
   const value = process.env.WORLDKING_SESSION_SECRET;
   if (!value || value.length < 32) throw new Error("관리자 세션 설정이 필요합니다.");

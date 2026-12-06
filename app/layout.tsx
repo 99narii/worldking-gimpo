@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import ScrollRestoration from "./components/scroll-restoration";
+import { SITE_DESCRIPTION, SITE_KEYWORDS, SITE_TITLE, SITE_URL } from "./lib/seo";
 import "./globals.css";
 import "./components/hero.css";
 import "./components/simple-hero.css";
@@ -7,8 +8,27 @@ import "./components/content.css";
 import "./components/cotton-candy.css";
 
 export const metadata: Metadata = {
-  title: { default: "월드킹 | 아이의 세상이 더 커지는 곳", template: "%s | 월드킹" },
-  description: "행복한 놀이터 월드킹. 신나는 놀이공간, 특별한 파티룸, 부모님을 위한 휴식까지. 우리 아이와 특별한 하루를 만나보세요.",
+  metadataBase: new URL(SITE_URL),
+  title: { default: SITE_TITLE, template: "%s | 월드킹 김포점" },
+  description: SITE_DESCRIPTION,
+  keywords: SITE_KEYWORDS,
+  applicationName: "월드킹 김포점",
+  alternates: { canonical: "/" },
+  openGraph: {
+    type: "website",
+    locale: "ko_KR",
+    siteName: "월드킹 김포점",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    url: "/",
+  },
+  twitter: { card: "summary_large_image", title: SITE_TITLE, description: SITE_DESCRIPTION },
+  robots: { index: true, follow: true },
+  // 네이버 서치어드바이저·구글 서치콘솔 소유 확인 값(Vercel 환경변수로 넣으면 자동으로 붙습니다)
+  verification: {
+    ...(process.env.GOOGLE_SITE_VERIFICATION ? { google: process.env.GOOGLE_SITE_VERIFICATION } : {}),
+    ...(process.env.NAVER_SITE_VERIFICATION ? { other: { "naver-site-verification": process.env.NAVER_SITE_VERIFICATION } } : {}),
+  },
 };
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return <html lang="ko" data-scroll-behavior="smooth"><body><ScrollRestoration />{children}</body></html>;

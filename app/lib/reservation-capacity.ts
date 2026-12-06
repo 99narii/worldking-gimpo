@@ -2,6 +2,8 @@ import storeInfo from "./store-info.json";
 import { reservationEnd, ROOM_MIN_MINUTES, roomNameOf, rooms, toMinutes, type Reservation } from "./site-data";
 
 export const SLOT_CAPACITY = 200;
+/** 예약 최소 어린이 인원 */
+export const MIN_CHILDREN = 3;
 /** 보호자 인원: 100명 미만 */
 export const MAX_ADULTS = 99;
 export const VISIT_MINUTES = 120;
@@ -39,7 +41,7 @@ export function roomBusy(reservations: Reservation[], date: string, room: string
 }
 
 export function assertReservationCapacity(reservations: Reservation[], reservation: Reservation) {
-  if (!Number.isInteger(reservation.children) || reservation.children < 10 || reservation.children > SLOT_CAPACITY) throw new Error("어린이 인원은 10~200명으로 입력해 주세요.");
+  if (!Number.isInteger(reservation.children) || reservation.children < MIN_CHILDREN || reservation.children > SLOT_CAPACITY) throw new Error(`어린이 인원은 ${MIN_CHILDREN}~200명으로 입력해 주세요.`);
   if (!Number.isInteger(reservation.adults) || reservation.adults < 1 || reservation.adults > MAX_ADULTS) throw new Error(`보호자 인원은 1~${MAX_ADULTS}명으로 입력해 주세요.`);
   // Accept up to 200 children when existing occupancy is below 200, then close at 200 or above.
   if (bookedChildren(reservations, reservation.date, reservation.time, reservation.id) >= SLOT_CAPACITY) {

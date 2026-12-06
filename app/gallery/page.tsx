@@ -5,7 +5,11 @@ import { Header, Footer } from "../components/site-shell";
 import SpaceGallery from "./space-gallery";
 import "./gallery.css";
 
-export const metadata: Metadata = { title: "놀이공간" };
+export const metadata: Metadata = {
+  title: "놀이공간",
+  description: "김포 구래동 키즈카페 월드킹 김포점의 놀이공간을 사진으로 둘러보세요. 아이들이 마음껏 뛰노는 실내 놀이터와 부모님 휴식 공간, 파티룸까지.",
+  alternates: { canonical: "/gallery" },
+};
 
 export default function Gallery() {
   return <>

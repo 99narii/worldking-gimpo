@@ -2,12 +2,14 @@ import type { Metadata } from "next";
 import { ArrowUpRight, CarFront, MoveUpRight, Phone } from "lucide-react";
 import { Header, Footer } from "../components/site-shell";
 import LocationMap from "../components/location-map";
+import StoreJsonLd from "../components/json-ld";
 import { InstagramIcon, YoutubeIcon } from "../components/sns-links";
 import { NAVER_MAP_URL, STORE_ADDRESS, STORE_INFO, STORE_NAME } from "../lib/site-info";
 
 export const metadata: Metadata = {
   title: "오시는 길",
-  description: "월드킹 김포점 위치와 주차, 전화·인스타그램·유튜브 연락처를 안내합니다.",
+  description: "월드킹 김포점은 김포 한강신도시 구래동에 있어요. 고양·일산·파주·인천 검단·부천에서도 찾아오기 좋은 키즈카페. 주차와 전화·인스타그램·유튜브 연락처 안내.",
+  alternates: { canonical: "/location" },
 };
 
 
@@ -16,6 +18,7 @@ export default function LocationPage() {
     <>
       <Header />
       <main>
+        <StoreJsonLd />
         {/* 위치 */}
         <section id="location" className="location-section container">
           <div>
@@ -27,6 +30,7 @@ export default function LocationPage() {
               {STORE_ADDRESS}
             </p>
             {STORE_INFO.addressDetail && <p className="location-detail">{STORE_INFO.addressDetail}</p>}
+            <p className="location-nearby">김포 한강신도시 구래동 · 고양·일산, 파주, 인천 검단, 부천에서도 찾아오기 좋아요.</p>
             <a href={NAVER_MAP_URL} target="_blank" rel="noopener noreferrer" className="button location-map-link">
               네이버 지도에서 보기
               <ArrowUpRight size={18} />

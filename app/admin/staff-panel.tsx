@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { FileCheck2, FileX2, Plus, Save, Search, Users } from "lucide-react";
-import { emptyStaff, formatPhone, maskAccount, MINIMUM_MONTHLY, MINIMUM_WAGE, payFor, staffRoles, type StaffRole, type Staff, taxTypes, type TaxType, weekdayLabels, weekdayOrder, won, workDaysLabel } from "../lib/staff";
+import { emptyStaff, formatPhone, maskAccount, MINIMUM_MONTHLY, MINIMUM_WAGE, payFor, scheduleTimesLabel, shiftOn, hasDayShifts, weeklyMinutes, type DayShift, staffRoles, type StaffRole, type Staff, taxTypes, type TaxType, weekdayLabels, weekdayOrder, won, workDaysLabel } from "../lib/staff";
 import { formatMinutes, workedMinutes } from "../lib/attendance";
 import { EmptyState, Field } from "./admin-ui";
 
@@ -48,12 +48,29 @@ export default function StaffPanel() {
   function select(next: Staff) {
     if (next.id === draft.id && next.revision === draft.revision) return;
     if (dirty && !window.confirm("저장하지 않은 직원 정보가 있습니다. 이동하면 입력 내용이 사라집니다. 이동할까요?")) return;
-    setDraft({ ...next, workDays: [...next.workDays] });
+    setDraft({ ...next, workDays: [...next.workDays], dayShifts: { ...next.dayShifts } });
     setError("");
     setFeedback("");
   }
   const set = <K extends keyof Staff>(key: K, value: Staff[K]) => setDraft((current) => ({ ...current, [key]: value }));
-  const toggleDay = (day: number) => set("workDays", draft.workDays.includes(day) ? draft.workDays.filter((item) => item !== day) : [...draft.workDays, day].sort());
+  // 요일을 켜고 끌 때, 요일별 시간을 쓰는 중이면 그 요일 시간도 같이 추가·삭제합니다.
+  const setDays = (days: number[]) =>
+    setDraft((current) => {
+      const workDays = [...new Set(days)].sort();
+      if (!hasDayShifts(current)) return { ...current, workDays };
+      const dayShifts = Object.fromEntries(workDays.map((day) => [String(day), shiftOn(current, day)]));
+      return { ...current, workDays, dayShifts };
+    });
+  const toggleDay = (day: number) => setDays(draft.workDays.includes(day) ? draft.workDays.filter((item) => item !== day) : [...draft.workDays, day]);
+  const sameHours = !hasDayShifts(draft);
+  // 체크: 모든 요일 공통 시간 / 해제: 지금 공통 시간을 요일마다 복사해서 따로 고칠 수 있게
+  const setSameHours = (same: boolean) =>
+    setDraft((current) => ({
+      ...current,
+      dayShifts: same ? {} : Object.fromEntries(current.workDays.map((day) => [String(day), { start: current.start, end: current.end, breakMinutes: current.breakMinutes }])),
+    }));
+  const setDayShift = (day: number, patch: Partial<DayShift>) =>
+    setDraft((current) => ({ ...current, dayShifts: { ...current.dayShifts, [String(day)]: { ...shiftOn(current, day), ...patch } } }));
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
@@ -92,6 +109,7 @@ export default function StaffPanel() {
   );
   const activeCount = staff.filter((item) => item.active).length;
   const dailyMinutes = workedMinutes({ status: "work", start: draft.start, end: draft.end, breakMinutes: draft.breakMinutes });
+  const weekMinutes = weeklyMinutes(draft);
 
   return (
     <div className="staff-workspace">
@@ -162,9 +180,7 @@ export default function StaffPanel() {
                     </span>
                     <span className="staff-row-schedule">
                       <strong>{workDaysLabel(item.workDays)}</strong>
-                      <small>
-                        {item.start}~{item.end}
-                      </small>
+                      <small>{scheduleTimesLabel(item)}</small>
                     </span>
                     <span className="staff-row-meta">
                       <span className={`staff-tax ${item.taxType}`}>{taxTypes[item.taxType]}</span>
@@ -256,13 +272,40 @@ export default function StaffPanel() {
                       {weekdayLabels[day]}
                     </button>
                   ))}
-                  <button type="button" className="staff-days-preset" onClick={() => set("workDays", [1, 2, 3, 4, 5])}>
+                  <button type="button" className="staff-days-preset" onClick={() => setDays([1, 2, 3, 4, 5])}>
                     평일
                   </button>
-                  <button type="button" className="staff-days-preset" onClick={() => set("workDays", [0, 6])}>
+                  <button type="button" className="staff-days-preset" onClick={() => setDays([0, 6])}>
                     주말
                   </button>
                 </div>
+                <label className="admin-checkbox staff-same-hours">
+                  <input type="checkbox" checked={sameHours} disabled={!draft.workDays.length && sameHours} onChange={(event) => setSameHours(event.target.checked)} />
+                  모든 요일 같은 시간
+                </label>
+                {!sameHours && (
+                  <div className="staff-day-shifts" role="group" aria-label="요일별 근무 시간">
+                    {weekdayOrder
+                      .filter((day) => draft.workDays.includes(day))
+                      .map((day) => {
+                        const shift = shiftOn(draft, day);
+                        return (
+                          <div className="staff-day-shift" key={day}>
+                            <span className={day === 0 ? "sun" : day === 6 ? "sat" : ""}>{weekdayLabels[day]}</span>
+                            <input aria-label={`${weekdayLabels[day]}요일 출근`} required type="time" step={60} value={shift.start} onChange={(event) => setDayShift(day, { start: event.target.value })} />
+                            <i aria-hidden="true">~</i>
+                            <input aria-label={`${weekdayLabels[day]}요일 퇴근`} required type="time" step={60} value={shift.end} onChange={(event) => setDayShift(day, { end: event.target.value })} />
+                            <label>
+                              휴게
+                              <input aria-label={`${weekdayLabels[day]}요일 휴게(분)`} required type="number" min={0} max={600} step={1} value={shift.breakMinutes} onChange={(event) => setDayShift(day, { breakMinutes: Math.max(0, Number(event.target.value) || 0) })} />
+                              분
+                            </label>
+                          </div>
+                        );
+                      })}
+                  </div>
+                )}
+                {sameHours && (
                 <div className="staff-time-grid">
                   <Field label="출근">
                     <input required type="time" step={60} value={draft.start} onChange={(event) => set("start", event.target.value)} />
@@ -274,8 +317,9 @@ export default function StaffPanel() {
                     <input required type="number" min={0} max={600} step={1} value={draft.breakMinutes} onChange={(event) => set("breakMinutes", Math.max(0, Number(event.target.value) || 0))} />
                   </Field>
                 </div>
+                )}
                 <p className="admin-hint">
-                  하루 {formatMinutes(dailyMinutes)} · 주 {draft.workDays.length}일 = 주 {formatMinutes(dailyMinutes * draft.workDays.length)}
+                  {sameHours ? `하루 ${formatMinutes(dailyMinutes)} · ` : ""}주 {draft.workDays.length}일 = 주 {formatMinutes(weekMinutes)}
                 </p>
               </div>
 
@@ -325,7 +369,7 @@ export default function StaffPanel() {
                       </button>
                     </div>
                     <p className="admin-hint">
-                      고정 근무 기준 예상 월급 약 {won(payFor(dailyMinutes * draft.workDays.length * 4.345, draft.hourlyWage))} (주 {draft.workDays.length}일 × 4.345주, 주휴·연장수당 제외)
+                      고정 근무 기준 예상 월급 약 {won(payFor(weekMinutes * 4.345, draft.hourlyWage))} (주 {draft.workDays.length}일 × 4.345주, 주휴·연장수당 제외)
                       {draft.hourlyWage < MINIMUM_WAGE && <strong className="staff-wage-warning"> · 최저시급보다 낮습니다</strong>}
                     </p>
                   </>

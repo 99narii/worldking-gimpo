@@ -174,6 +174,9 @@ alter table public.staff add column if not exists leave_date date;
 alter table public.staff add column if not exists birth_date text not null default '' check (birth_date ~ '^([0-9]{6})?$');
 alter table public.staff add column if not exists role text not null default 'crew' check (role in ('crew','manager'));
 alter table public.staff add column if not exists monthly_salary integer not null default 2156880 check (monthly_salary between 0 and 100000000);
+-- 요일별 근무 시간 {"1":{"start":"10:00","end":"14:00","breakMinutes":0}, ...}. 비어 있으면 모든 요일 start_time~end_time
+alter table public.staff add column if not exists day_shifts jsonb not null default '{}'::jsonb check (jsonb_typeof(day_shifts) = 'object');
+drop function if exists public.save_staff(uuid,text,text,integer,text,text,smallint[],time,time,integer,integer,date,date,text,text,text,text,boolean,text,text,boolean,integer,uuid);
 drop function if exists public.save_staff(uuid,text,text,text,smallint[],time,time,integer,integer,date,date,text,text,text,text,boolean,text,text,boolean,integer,uuid);
 create index if not exists staff_birth_date_idx on public.staff(birth_date) where birth_date <> '';
 drop function if exists public.save_staff(uuid,text,text,smallint[],time,time,integer,integer,date,date,text,text,text,text,boolean,text,text,boolean,integer,uuid);
@@ -184,7 +187,7 @@ grant select on table public.staff to service_role;
 
 create or replace function public.save_staff(
   p_id uuid, p_name text, p_role text, p_monthly_salary integer, p_phone text, p_birth_date text, p_work_days smallint[], p_start time, p_end time, p_break_minutes integer,
-  p_hourly_wage integer, p_hire_date date, p_leave_date date,
+  p_day_shifts jsonb, p_hourly_wage integer, p_hire_date date, p_leave_date date,
   p_bank text, p_account_number text, p_account_holder text, p_tax_type text, p_contract boolean,
   p_memo text, p_special text, p_active boolean, p_expected_revision integer, p_actor uuid
 ) returns uuid language plpgsql set search_path='' as $$
@@ -193,21 +196,21 @@ begin
   if not exists(select 1 from public.admin_users where id=p_actor and enabled) then raise exception 'admin required' using errcode='42501'; end if;
   if p_id is null then
     if p_expected_revision <> 0 then raise exception 'staff revision conflict' using errcode='40001'; end if;
-    insert into public.staff(name,role,monthly_salary,phone,birth_date,work_days,start_time,end_time,break_minutes,hourly_wage,hire_date,leave_date,bank,account_number,account_holder,tax_type,contract_signed,memo,special_notes,active,updated_by)
-    values(trim(p_name),p_role,p_monthly_salary,p_phone,p_birth_date,p_work_days,p_start,p_end,p_break_minutes,p_hourly_wage,p_hire_date,p_leave_date,p_bank,p_account_number,p_account_holder,p_tax_type,p_contract,p_memo,p_special,p_active,p_actor)
+    insert into public.staff(name,role,monthly_salary,phone,birth_date,work_days,start_time,end_time,break_minutes,day_shifts,hourly_wage,hire_date,leave_date,bank,account_number,account_holder,tax_type,contract_signed,memo,special_notes,active,updated_by)
+    values(trim(p_name),p_role,p_monthly_salary,p_phone,p_birth_date,p_work_days,p_start,p_end,p_break_minutes,coalesce(p_day_shifts,'{}'::jsonb),p_hourly_wage,p_hire_date,p_leave_date,p_bank,p_account_number,p_account_holder,p_tax_type,p_contract,p_memo,p_special,p_active,p_actor)
     returning id into result;
     return result;
   end if;
   select revision into current_revision from public.staff where id=p_id for update;
   if current_revision is null or current_revision <> p_expected_revision then raise exception 'staff revision conflict' using errcode='40001'; end if;
-  update public.staff set name=trim(p_name),role=p_role,monthly_salary=p_monthly_salary,phone=p_phone,birth_date=p_birth_date,work_days=p_work_days,start_time=p_start,end_time=p_end,break_minutes=p_break_minutes,hourly_wage=p_hourly_wage,hire_date=p_hire_date,leave_date=p_leave_date,
+  update public.staff set name=trim(p_name),role=p_role,monthly_salary=p_monthly_salary,phone=p_phone,birth_date=p_birth_date,work_days=p_work_days,start_time=p_start,end_time=p_end,break_minutes=p_break_minutes,day_shifts=coalesce(p_day_shifts,'{}'::jsonb),hourly_wage=p_hourly_wage,hire_date=p_hire_date,leave_date=p_leave_date,
     bank=p_bank,account_number=p_account_number,account_holder=p_account_holder,tax_type=p_tax_type,contract_signed=p_contract,
     memo=p_memo,special_notes=p_special,active=p_active,revision=revision+1,updated_by=p_actor,updated_at=now()
   where id=p_id;
   return p_id;
 end; $$;
-revoke all on function public.save_staff(uuid,text,text,integer,text,text,smallint[],time,time,integer,integer,date,date,text,text,text,text,boolean,text,text,boolean,integer,uuid) from public, anon, authenticated;
-grant execute on function public.save_staff(uuid,text,text,integer,text,text,smallint[],time,time,integer,integer,date,date,text,text,text,text,boolean,text,text,boolean,integer,uuid) to service_role;
+revoke all on function public.save_staff(uuid,text,text,integer,text,text,smallint[],time,time,integer,jsonb,integer,date,date,text,text,text,text,boolean,text,text,boolean,integer,uuid) from public, anon, authenticated;
+grant execute on function public.save_staff(uuid,text,text,integer,text,text,smallint[],time,time,integer,jsonb,integer,date,date,text,text,text,text,boolean,text,text,boolean,integer,uuid) to service_role;
 
 -- ─────────────────────────────────────────────
 -- 5. 근태 관리 (하루 1행, 근무자 목록 JSON)
@@ -245,7 +248,7 @@ grant select on table public.attendance_days to service_role;
 -- 6. 예약 (단체 예약 · 룸 예약)
 --    단체: 10:00~17:30 시작, 2시간 이용. 시작 시각에 이용 중인 어린이 200명 이상이면 마감.
 --    룸  : 미니룸1~4·파티룸, 10:00~20:30, 30분 단위, 최소 2시간, 같은 룸 시간이 겹치면 불가.
---    인원: 어린이 10~200명, 보호자 1~99명.  (규칙은 app/lib/reservation-capacity.ts 와 같습니다)
+--    인원: 어린이 3~200명, 보호자 1~99명.  (규칙은 app/lib/reservation-capacity.ts 와 같습니다)
 --    상태: 예약 신청(pending) → 예약 확정(confirmed) → 이용 완료(completed) / 취소(cancelled)
 -- ─────────────────────────────────────────────
 create table if not exists public.reservations (
@@ -317,7 +320,7 @@ begin
   if not coalesce(p_consent,false) then raise exception '개인정보 수집 및 이용 동의가 필요합니다.' using errcode='23514'; end if;
   if p_date < today or p_date > today+180 then raise exception '예약할 수 없는 날짜입니다.' using errcode='23514'; end if;
   if p_type not in ('group','party') then raise exception '예약 종류를 확인해 주세요.' using errcode='23514'; end if;
-  if p_children is null or p_children < 10 or p_children > 200 then raise exception '어린이 인원은 10~200명으로 입력해 주세요.' using errcode='23514'; end if;
+  if p_children is null or p_children < 3 or p_children > 200 then raise exception '어린이 인원은 3~200명으로 입력해 주세요.' using errcode='23514'; end if;
   if p_adults is null or p_adults < 1 or p_adults > 99 then raise exception '보호자 인원은 1~99명으로 입력해 주세요.' using errcode='23514'; end if;
   if extract(minute from p_time) not in (0,30) or extract(second from p_time) <> 0 then raise exception '시간은 30분 단위로 골라 주세요.' using errcode='23514'; end if;
 
@@ -463,7 +466,8 @@ values('site-media','site-media',true,5242880,array['image/jpeg','image/png','im
 on conflict(id) do update set public=excluded.public,file_size_limit=excluded.file_size_limit,allowed_mime_types=excluded.allowed_mime_types;
 
 -- ─────────────────────────────────────────────
--- 9. 변경 기록 (비밀번호·연락처·예약자 이름 제외)
+-- 9. 변경 기록 (매출·근태·예약·직원·소식/이벤트/팝업) — 관리자 "변경 기록" 메뉴에서 봅니다.
+--    비밀번호·연락처·예약자 이름·계좌번호·생년월일은 기록하지 않습니다.
 -- ─────────────────────────────────────────────
 create table if not exists public.audit_logs (
   id bigint generated always as identity primary key, table_name text not null, record_id text not null,
@@ -471,14 +475,17 @@ create table if not exists public.audit_logs (
   created_at timestamptz not null default now()
 );
 create index if not exists audit_logs_record_idx on public.audit_logs(table_name,record_id,created_at desc);
+create index if not exists audit_logs_created_idx on public.audit_logs(created_at desc);
 create or replace function public.write_audit_log() returns trigger language plpgsql security definer set search_path='' as $$
 declare before_row jsonb; after_row jsonb; row_value jsonb;
 begin
-  if tg_op <> 'INSERT' then before_row := to_jsonb(old)-'password_hash'-'phone'-'visitor_name'; end if;
-  if tg_op <> 'DELETE' then after_row := to_jsonb(new)-'password_hash'-'phone'-'visitor_name'; end if;
+  if tg_op <> 'INSERT' then before_row := to_jsonb(old)-'password_hash'-'phone'-'visitor_name'-'account_number'-'birth_date'; end if;
+  if tg_op <> 'DELETE' then after_row := to_jsonb(new)-'password_hash'-'phone'-'visitor_name'-'account_number'-'birth_date'; end if;
+  -- 저장 버전 숫자만 바뀐 수정은 기록하지 않습니다.
+  if tg_op='UPDATE' and (before_row-'revision'-'updated_at') = (after_row-'revision'-'updated_at') then return new; end if;
   row_value:=coalesce(after_row,before_row);
   insert into public.audit_logs(table_name,record_id,operation,actor_id,before_data,after_data)
-  values(tg_table_name,coalesce(row_value->>'id',row_value->>'sale_date'),tg_op,nullif(row_value->>'updated_by','')::uuid,before_row,after_row);
+  values(tg_table_name,coalesce(row_value->>'id',row_value->>'sale_date',row_value->>'work_date'),tg_op,nullif(row_value->>'updated_by','')::uuid,before_row,after_row);
   if tg_op='DELETE' then return old; end if; return new;
 end; $$;
 
@@ -502,7 +509,7 @@ do $$ declare name text; begin
     execute format('drop trigger if exists touch_updated_at on public.%I',name);
     execute format('create trigger touch_updated_at before update on public.%I for each row execute function public.touch_updated_at()',name);
   end loop;
-  foreach name in array array['reservations','daily_sales','notices','events','popups'] loop
+  foreach name in array array['reservations','daily_sales','notices','events','popups','attendance_days','staff'] loop
     execute format('drop trigger if exists audit_change on public.%I',name);
     execute format('create trigger audit_change after insert or update or delete on public.%I for each row execute function public.write_audit_log()',name);
   end loop;

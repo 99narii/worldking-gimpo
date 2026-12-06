@@ -6,7 +6,7 @@ import { attendanceStatuses, formatMinutes, koreaDate, type ScheduleDay } from "
 import { type StaffRole, taxTypes, type TaxType, won } from "../lib/staff";
 import type { PayBreakdown } from "../lib/payroll";
 
-type Schedule = { name: string; month: string; days: ScheduleDay[]; hourlyWage: number; monthlySalary: number; role: StaffRole; taxType: TaxType; pay: PayBreakdown; minutes: number; workDays: number };
+type Schedule = { account: { bank: string; number: string; holder: string } | null; name: string; month: string; days: ScheduleDay[]; hourlyWage: number; monthlySalary: number; role: StaffRole; taxType: TaxType; pay: PayBreakdown; minutes: number; workDays: number };
 const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
 const shiftMonth = (month: string, offset: number) => {
   const date = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1 + offset, 1));
@@ -191,7 +191,13 @@ export default function ScheduleApp() {
       </header>
 
       <section className="schedule-hero">
-        <p>{schedule ? `${schedule.name}님, 안녕하세요` : "일정을 불러오고 있어요…"}</p>
+        {schedule ? (
+          <h1>
+            <b>{schedule.name}</b>님, 안녕하세요 <span aria-hidden="true">👋</span>
+          </h1>
+        ) : (
+          <p>일정을 불러오고 있어요…</p>
+        )}
       </section>
 
       <section className="schedule-calendar" aria-label={`${month} 근무 달력`}>
@@ -285,8 +291,17 @@ export default function ScheduleApp() {
                 ? "공제는 신고 유형별 기본 요율로 어림한 금액이라 실제 세금·4대보험 공제액과 다를 수 있어요."
                 : "세금·보험 공제 없이 계산한 금액이에요."}
             </li>
-            <li>급여에 대한 문의는 매니저에게 해 주세요.</li>
           </ul>
+        </section>
+      )}
+
+      {schedule?.account && (
+        <section className="schedule-account" aria-label="급여 받을 계좌">
+          <span>급여 받을 계좌</span>
+          <strong>
+            {schedule.account.bank} {schedule.account.number}
+          </strong>
+          <small>예금주 {schedule.account.holder}</small>
         </section>
       )}
     </main>

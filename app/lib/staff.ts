@@ -19,9 +19,12 @@ export type Staff = {
   /** 생년월일 6자리 YYMMDD (직원 일정 페이지 로그인에 사용) */
   birthDate: string;
   workDays: number[];
+  /** 모든 요일 공통 출근·퇴근·휴게 (요일별 시간이 없을 때 사용) */
   start: string;
   end: string;
   breakMinutes: number;
+  /** 요일별 근무 시간. 키는 요일 번호("0"=일 … "6"=토). 비어 있으면 모든 요일 start~end. */
+  dayShifts: DayShifts;
   hourlyWage: number;
   /** 매니저 월 급여(세전). 크루는 사용하지 않습니다. */
   monthlySalary: number;
@@ -39,6 +42,8 @@ export type Staff = {
   updatedAt: string;
 };
 export type StaffInput = Omit<Staff, "revision" | "updatedAt"> & { expectedRevision: number };
+export type DayShift = { start: string; end: string; breakMinutes: number };
+export type DayShifts = Partial<Record<string, DayShift>>;
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const toMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
@@ -59,6 +64,7 @@ export function emptyStaff(): Staff {
     start: "09:30",
     end: "21:00",
     breakMinutes: 60,
+    dayShifts: {},
     hourlyWage: MINIMUM_WAGE,
     monthlySalary: MINIMUM_MONTHLY,
     hireDate: "",
@@ -101,10 +107,38 @@ export function validBirthDate(value: string) {
   return month >= 1 && month <= 12 && day >= 1 && day <= [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
 }
 
+/** 요일별 시간을 쓰는지(=모든 요일 같은 시간이 아닌지) */
+export const hasDayShifts = (person: Pick<Staff, "dayShifts">) => Object.keys(person.dayShifts ?? {}).length > 0;
+/** 그 요일의 근무 시간. 요일별 시간이 없으면 공통 시간. */
+export function shiftOn(person: Pick<Staff, "start" | "end" | "breakMinutes" | "dayShifts">, weekday: number): DayShift {
+  return person.dayShifts?.[String(weekday)] ?? { start: person.start, end: person.end, breakMinutes: person.breakMinutes };
+}
+export const weekdayOf = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
+/** 한 주 고정 근무 시간(분, 휴게 제외) */
+export function weeklyMinutes(person: Pick<Staff, "workDays" | "start" | "end" | "breakMinutes" | "dayShifts">) {
+  return person.workDays.reduce((sum, day) => {
+    const shift = shiftOn(person, day);
+    return sum + Math.max(0, toMinutes(shift.end) - toMinutes(shift.start) - shift.breakMinutes);
+  }, 0);
+}
+/** 목록 표시용: "10:00~14:00" 또는 "월 10:00~14:00 · 수 17:00~21:00" */
+export function scheduleTimesLabel(person: Pick<Staff, "workDays" | "start" | "end" | "breakMinutes" | "dayShifts">) {
+  if (!hasDayShifts(person)) return `${person.start}~${person.end}`;
+  return weekdayOrder
+    .filter((day) => person.workDays.includes(day))
+    .map((day) => {
+      const shift = shiftOn(person, day);
+      return `${weekdayLabels[day]} ${shift.start}~${shift.end}`;
+    })
+    .join(" · ");
+}
+
 /** The fixed-schedule shift for one person on one date, or null when they are not scheduled. */
 export function fixedShift(person: Staff, date: string) {
-  if (!employedOn(person, date) || !person.workDays.includes(new Date(`${date}T00:00:00Z`).getUTCDay())) return null;
-  return { id: `fix-${person.id}`.slice(0, 64), name: person.name, status: "work" as const, start: person.start, end: person.end, breakMinutes: person.breakMinutes, note: "" };
+  const weekday = weekdayOf(date);
+  if (!employedOn(person, date) || !person.workDays.includes(weekday)) return null;
+  const shift = shiftOn(person, weekday);
+  return { id: `fix-${person.id}`.slice(0, 64), name: person.name, status: "work" as const, start: shift.start, end: shift.end, breakMinutes: shift.breakMinutes, note: "" };
 }
 export function monthDates(month: string) {
   const [year, index] = month.split("-").map(Number);
@@ -114,6 +148,27 @@ export function monthDates(month: string) {
 
 export function maskAccount(value: string) {
   return value.length <= 4 ? value : `${"•".repeat(Math.min(6, value.length - 4))}${value.slice(-4)}`;
+}
+/** 계좌번호 끝 숫자 count개만 가립니다(하이픈은 그대로). 예: 123456-01-987654 → 123456-01-987*** */
+export function maskAccountTail(value: string, count = 3) {
+  const chars = [...value];
+  for (let index = chars.length - 1, left = count; index >= 0 && left > 0; index--) {
+    if (/\d/.test(chars[index])) {
+      chars[index] = "*";
+      left--;
+    }
+  }
+  return chars.join("");
+}
+/** 매니저 계정용: 근태에 필요한 이름·근무 일정·신고 유형만 남기고 급여·계좌·연락처·메모는 비웁니다. */
+export function redactStaff(person: Staff): Staff {
+  return {
+    ...emptyStaff(),
+    id: person.id, name: person.name, role: person.role, taxType: person.taxType, active: person.active,
+    workDays: person.workDays, start: person.start, end: person.end, breakMinutes: person.breakMinutes, dayShifts: person.dayShifts,
+    hireDate: person.hireDate, leaveDate: person.leaveDate, revision: person.revision, updatedAt: person.updatedAt,
+    hourlyWage: 0, monthlySalary: 0,
+  };
 }
 export function workDaysLabel(days: number[]) {
   return weekdayOrder.filter((day) => days.includes(day)).map((day) => weekdayLabels[day]).join("·") || "미정";
@@ -138,6 +193,20 @@ export function validateStaff(input: unknown): StaffInput {
   if (toMinutes(end) <= toMinutes(start)) throw new Error("퇴근 시간이 출근 시간보다 늦어야 합니다.");
   if (!Number.isSafeInteger(breakMinutes) || breakMinutes < 0 || breakMinutes > toMinutes(end) - toMinutes(start))
     throw new Error("휴게 시간은 0분 이상, 근무 시간 이하로 입력해 주세요.");
+  // 요일별 시간: 근무 요일에 해당하는 것만 남기고 각각 확인합니다.
+  const dayShifts: DayShifts = {};
+  const rawShifts = value.dayShifts && typeof value.dayShifts === "object" ? (value.dayShifts as Record<string, unknown>) : {};
+  for (const day of workDays) {
+    const raw = rawShifts[String(day)] as Record<string, unknown> | undefined;
+    if (!raw) continue;
+    const shift = { start: String(raw.start ?? ""), end: String(raw.end ?? ""), breakMinutes: Number(raw.breakMinutes) };
+    const label = `${weekdayLabels[day]}요일`;
+    if (!TIME.test(shift.start) || !TIME.test(shift.end)) throw new Error(`${label} 출근·퇴근 시간을 입력해 주세요.`);
+    if (toMinutes(shift.end) <= toMinutes(shift.start)) throw new Error(`${label} 퇴근 시간이 출근 시간보다 늦어야 합니다.`);
+    if (!Number.isSafeInteger(shift.breakMinutes) || shift.breakMinutes < 0 || shift.breakMinutes > toMinutes(shift.end) - toMinutes(shift.start))
+      throw new Error(`${label} 휴게 시간은 0분 이상, 근무 시간 이하로 입력해 주세요.`);
+    dayShifts[String(day)] = shift;
+  }
   const hourlyWage = Number(value.hourlyWage);
   if (!Number.isSafeInteger(hourlyWage) || hourlyWage < 0 || hourlyWage > 1_000_000) throw new Error("시급은 0원 이상 100만 원 이하의 정수로 입력해 주세요.");
   if (typeof value.role !== "string" || !(value.role in staffRoles)) throw new Error("직원 유형(매니저/크루)을 선택해 주세요.");
@@ -164,6 +233,7 @@ export function validateStaff(input: unknown): StaffInput {
     start,
     end,
     breakMinutes,
+    dayShifts,
     hourlyWage,
     monthlySalary,
     hireDate,

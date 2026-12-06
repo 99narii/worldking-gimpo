@@ -39,7 +39,7 @@ for (const s of await readJson("staff.json")) {
   }
   const { error } = await db.rpc("save_staff", {
     p_id: null, p_name: s.name, p_role: s.role ?? "crew", p_monthly_salary: s.monthlySalary ?? 2156880, p_phone: s.phone ?? "", p_birth_date: s.birthDate ?? "",
-    p_work_days: s.workDays ?? [], p_start: s.start, p_end: s.end, p_break_minutes: s.breakMinutes ?? 0, p_hourly_wage: s.hourlyWage ?? 10320,
+    p_work_days: s.workDays ?? [], p_start: s.start, p_end: s.end, p_break_minutes: s.breakMinutes ?? 0, p_day_shifts: s.dayShifts ?? {}, p_hourly_wage: s.hourlyWage ?? 10320,
     p_hire_date: s.hireDate || null, p_leave_date: s.leaveDate || null, p_bank: s.bank ?? "", p_account_number: s.accountNumber ?? "", p_account_holder: s.accountHolder ?? "",
     p_tax_type: s.taxType ?? "insurance", p_contract: Boolean(s.contract), p_memo: s.memo ?? "", p_special: s.special ?? "", p_active: s.active !== false,
     p_expected_revision: 0, p_actor: actor,

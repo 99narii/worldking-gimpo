@@ -6,7 +6,7 @@ import RoomTimeline, { durationLabel } from "./room-timeline";
 import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 
 import { formatMobilePhone, isValidMobilePhone } from "../lib/reservation-contact";
-import { bookedChildren, MAX_ADULTS, SLOT_CAPACITY, assertReservationCapacity, roomBusy } from "../lib/reservation-capacity";
+import { bookedChildren, MAX_ADULTS, MIN_CHILDREN, SLOT_CAPACITY, assertReservationCapacity, roomBusy } from "../lib/reservation-capacity";
 
 function localDate(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -55,8 +55,8 @@ export default function ReservationForm({
       ? "어린이 인원을 입력해 주세요."
       : kids > 200
         ? "200명 초과 예약은 매장에 문의해 주세요."
-        : !/^[0-9]+$/.test(kidsInput) || !Number.isInteger(kids) || kids < 10
-          ? "어린이 인원은 10~200명 사이의 숫자로 입력해 주세요."
+        : !/^[0-9]+$/.test(kidsInput) || !Number.isInteger(kids) || kids < MIN_CHILDREN
+          ? `어린이 인원은 ${MIN_CHILDREN}~200명 사이의 숫자로 입력해 주세요.`
           : "";
   // 보호자는 1명 이상, 100명 미만(최대 99명)
   const adultsError =
@@ -366,7 +366,7 @@ export default function ReservationForm({
                     <span aria-hidden="true">명</span>
                   </span>
                   <small id="kids-count-hint" className={`guest-count-hint${kidsError ? " guest-count-error" : ""}`} aria-live="polite">
-                    {kidsError || "10~200명까지 입력 가능하며, 초과 예약은 매장에 문의해 주세요."}
+                    {kidsError || `${MIN_CHILDREN}~200명까지 입력 가능하며, 초과 예약은 매장에 문의해 주세요.`}
                   </small>
                 </label>
                 <label>
