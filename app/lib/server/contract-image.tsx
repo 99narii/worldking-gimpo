@@ -3,7 +3,7 @@ import "server-only";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
-import { CONTRACT_TITLE, contractClauses, contractIntro, type ContractSigner, type ContractTerms, koreanDate, scheduleRowLabel } from "../contract";
+import { contractClauses, contractIntro, type ContractSigner, type ContractTerms, koreanDate, scheduleRowLabel } from "../contract";
 
 // A4 세로 비율(150dpi 근처). 글꼴: Pretendard(SIL OFL, assets/fonts)
 const WIDTH = 1240;
@@ -36,25 +36,25 @@ export async function renderContractImage(terms: ContractTerms, signer: Contract
 
   const response = new ImageResponse(
     (
-      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", background: "#fff", padding: "70px 86px", fontFamily: "Pretendard", color: ink }}>
-        <div style={{ display: "flex", justifyContent: "center", fontSize: 40, fontWeight: 700, letterSpacing: 2 }}>{CONTRACT_TITLE}</div>
-        <div style={{ display: "flex", fontSize: 20, lineHeight: 1.6, marginTop: 30 }}>{contractIntro(terms)}</div>
+      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", background: "#fff", padding: "56px 86px 44px", fontFamily: "Pretendard", color: ink }}>
+        <div style={{ display: "flex", flexShrink: 0, justifyContent: "center", fontSize: 38, fontWeight: 700, letterSpacing: terms.title.length > 16 ? 0 : 2 }}>{terms.title}</div>
+        <div style={{ display: "flex", flexShrink: 0, fontSize: 19, lineHeight: 1.5, marginTop: 22 }}>{contractIntro(terms)}</div>
 
-        <div style={{ display: "flex", flexDirection: "column", marginTop: 18 }}>
+        <div style={{ display: "flex", flexDirection: "column", flexShrink: 0, marginTop: 8 }}>
           {clauses.map((clause) => (
-            <div key={clause.title} style={{ display: "flex", flexDirection: "column", marginTop: 12 }}>
-              <div style={{ display: "flex", fontSize: 20, fontWeight: 700 }}>{clause.title}</div>
+            <div key={clause.title} style={{ display: "flex", flexDirection: "column", marginTop: 10 }}>
+              <div style={{ display: "flex", fontSize: 19, fontWeight: 700 }}>{clause.title}</div>
               {clause.table && (
                 <div style={{ display: "flex", flexDirection: "column", marginTop: 6, marginLeft: 20, borderTop: `1px solid ${line}` }}>
                   {clause.table.map((day) => (
-                    <div key={day.day} style={{ display: "flex", fontSize: 19, padding: "5px 0", borderBottom: `1px solid ${line}` }}>
+                    <div key={day.day} style={{ display: "flex", fontSize: 18, padding: "3px 0", borderBottom: `1px solid ${line}` }}>
                       {scheduleRowLabel(day)}
                     </div>
                   ))}
                 </div>
               )}
               {clause.lines.map((text, index) => (
-                <div key={index} style={{ display: "flex", fontSize: 19, lineHeight: 1.55, marginLeft: 20, marginTop: 3, color: "#2c2933" }}>
+                <div key={index} style={{ display: "flex", fontSize: 18, lineHeight: 1.45, marginLeft: 20, marginTop: 2, color: "#2c2933" }}>
                   {`· ${text}`}
                 </div>
               ))}
@@ -62,9 +62,9 @@ export async function renderContractImage(terms: ContractTerms, signer: Contract
           ))}
         </div>
 
-        <div style={{ display: "flex", justifyContent: "center", fontSize: 22, fontWeight: 700, marginTop: 34 }}>{signedDate}</div>
+        <div style={{ display: "flex", flexShrink: 0, justifyContent: "center", fontSize: 21, fontWeight: 700, marginTop: 24 }}>{signedDate}</div>
 
-        <div style={{ display: "flex", marginTop: 26, gap: 40 }}>
+        <div style={{ display: "flex", flexShrink: 0, marginTop: 18, gap: 40 }}>
           {/* 사업주 */}
           <div style={{ display: "flex", flexDirection: "column", flex: 1, padding: "18px 22px", border: `1px solid ${line}`, borderRadius: 10 }}>
             <div style={{ display: "flex", fontSize: 21, fontWeight: 700, marginBottom: 8 }}>(사업주)</div>

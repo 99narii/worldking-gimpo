@@ -30,7 +30,6 @@ export default function LocationPage() {
               {STORE_ADDRESS}
             </p>
             {STORE_INFO.addressDetail && <p className="location-detail">{STORE_INFO.addressDetail}</p>}
-            <p className="location-nearby">김포 한강신도시 구래동 · 고양·일산, 파주, 인천 검단, 부천에서도 찾아오기 좋아요.</p>
             <a href={NAVER_MAP_URL} target="_blank" rel="noopener noreferrer" className="button location-map-link">
               네이버 지도에서 보기
               <ArrowUpRight size={18} />

@@ -9,6 +9,7 @@ const TYPES: Record<string, string[]> = {
   attendance: ["attendance_days"],
   reservations: ["reservations"],
   staff: ["staff"],
+  payroll: ["payslips"],
   content: ["notices", "events", "popups"],
 };
 const PAGE = 100;
@@ -24,7 +25,7 @@ export type AuditEntry = {
   after: Record<string, unknown> | null;
 };
 
-/** 변경 기록 (대표 계정만) GET ?type=sales|attendance|reservations|staff|content&from=YYYY-MM-DD&to=YYYY-MM-DD&before=<id> */
+/** 변경 기록 (대표 계정만) GET ?type=sales|attendance|reservations|staff|payroll|content&from=YYYY-MM-DD&to=YYYY-MM-DD&before=<id> */
 export async function GET(request: Request) {
   const session = await getAdminSession();
   if (!session) return fail("로그인이 필요합니다.", 401);

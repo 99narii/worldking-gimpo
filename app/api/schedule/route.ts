@@ -46,6 +46,8 @@ export async function GET(request: Request) {
         pay,
         minutes,
         workDays: days.filter((day) => day.minutes > 0).length,
+        // 근로계약서 작성 여부(전자 서명 또는 관리자가 "작성"으로 표시)
+        contract: { signed: person.contract, signedAt: person.contractSignedAt },
         // 본인 급여 계좌. 끝 3자리는 가려서 보냅니다.
         account: person.accountNumber
           ? { bank: person.bank, number: maskAccountTail(person.accountNumber), holder: person.accountHolder || person.name }

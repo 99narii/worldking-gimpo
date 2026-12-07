@@ -6,6 +6,7 @@ import { crewBadge, crewDayTypes, type CrewDayType, crewShiftTypes, type CrewShi
 import { formatMinutes, workedMinutes } from "../lib/attendance";
 import { EmptyState, Field } from "./admin-ui";
 import ContractBox from "./contract-box";
+import PayslipHistory from "./payslip-history";
 
 type Filter = "active" | "inactive" | "all";
 
@@ -440,6 +441,7 @@ export default function StaffPanel() {
                 </label>
               </div>
               {draft.id && <ContractBox key={draft.id} staffId={draft.id} staffName={draft.name} dirty={dirty} />}
+              {draft.id && <PayslipHistory key={`pay-${draft.id}`} staffId={draft.id} />}
 
               <div className="admin-form-grid">
                 <Field label="메모">

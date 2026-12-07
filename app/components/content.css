@@ -78,8 +78,6 @@
 .location-section p.location-detail { display: block; width: fit-content; }
 .location-section .location-map-link { display: flex; width: fit-content; margin-top: 24px; }
 
-/* ── 오시는 길: 주변 지역 ── */
-.location-nearby { margin-top: 12px; color: var(--muted); font-size: max(var(--min-font-size), 15px); line-height: 1.7; word-break: keep-all; }
 
 /* 소식 태그: 핀 아이콘과 "공지" 글자 세로 가운데 맞춤 */
 .notice-item .soft-tag { align-items: center; line-height: 1.2; }

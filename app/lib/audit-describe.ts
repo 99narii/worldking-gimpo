@@ -5,10 +5,10 @@ import { crewDayTypes, crewShiftTypes, staffRoles, taxTypes, weekdayLabels, week
 
 type Row = Record<string, unknown> | null;
 export type AuditInput = { table: string; operation: "INSERT" | "UPDATE" | "DELETE"; before: Row; after: Row };
-export type AuditCategory = "sales" | "attendance" | "reservations" | "staff" | "content";
+export type AuditCategory = "sales" | "attendance" | "reservations" | "staff" | "payroll" | "content";
 export type AuditView = { category: AuditCategory; categoryLabel: string; action: string; title: string; changes: string[] };
 
-export const auditCategories: Record<AuditCategory, string> = { sales: "매출", attendance: "근태", reservations: "예약", staff: "직원", content: "콘텐츠" };
+export const auditCategories: Record<AuditCategory, string> = { sales: "매출", attendance: "근태", reservations: "예약", staff: "직원", payroll: "급여", content: "콘텐츠" };
 
 const won = (value: unknown) => `${Number(value ?? 0).toLocaleString("ko-KR")}원`;
 const time = (value: unknown) => (typeof value === "string" ? value.slice(0, 5) : "");
@@ -51,6 +51,10 @@ const FIELDS: Record<string, Record<string, Field>> = {
     bank: { label: "은행", format: plain }, account_holder: { label: "예금주", format: plain },
     contract_signed: { label: "근로계약서", format: (v) => (v ? "작성" : "미작성") }, active: { label: "재직", format: yesNo },
     memo: { label: "메모", changedOnly: true }, special_notes: { label: "특이사항", changedOnly: true },
+  },
+  payslips: {
+    pay_date: { label: "지급일", format: plain }, gross: { label: "지급 합계", format: won }, total_deduction: { label: "공제 합계", format: won },
+    net: { label: "실지급", format: won }, earnings: { label: "지급 항목", changedOnly: true }, deductions: { label: "공제 항목", changedOnly: true }, note: { label: "메모", changedOnly: true },
   },
   content: {
     title: { label: "제목" }, body: { label: "내용", changedOnly: true }, enabled: { label: "공개", format: yesNo }, pinned: { label: "상단 고정", format: yesNo },
@@ -108,6 +112,13 @@ export function describeAudit({ table, operation, before, after }: AuditInput): 
     }
     if (operation === "DELETE") return { category: "reservations", categoryLabel: "예약", action, title, changes: [row.status === "completed" ? "이용 완료 1개월 경과로 정리" : "예약 삭제"] };
     return { category: "reservations", categoryLabel: "예약", action, title, changes: fieldChanges(table, before, after) };
+  }
+  if (table === "payslips") {
+    const month = String(row.pay_month ?? "");
+    const title = `${plain(row.staff_name)} ${month.slice(0, 4)}년 ${Number(month.slice(5, 7))}월분 급여명세서`;
+    if (operation === "INSERT") return { category: "payroll", categoryLabel: "급여", action: "지급 완료", title, changes: [`실지급 ${won(row.net)} (지급 ${won(row.gross)} − 공제 ${won(row.total_deduction)}) · 지급일 ${plain(row.pay_date)}`] };
+    if (operation === "DELETE") return { category: "payroll", categoryLabel: "급여", action: "지급 취소", title, changes: [`실지급 ${won(row.net)} 명세서 삭제`] };
+    return { category: "payroll", categoryLabel: "급여", action, title, changes: fieldChanges(table, before, after) };
   }
   if (table === "staff") {
     const changes = operation === "UPDATE" ? fieldChanges(table, before, after) : [operation === "INSERT" ? "직원 등록" : "직원 삭제"];

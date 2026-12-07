@@ -1,12 +1,13 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Crown, LogOut } from "lucide-react";
+import { ChevronLeft, ChevronRight, Crown, FileCheck2, FileClock, LogOut, ReceiptText } from "lucide-react";
 import { attendanceStatuses, formatMinutes, koreaDate, type ScheduleDay } from "../lib/attendance";
 import { type StaffRole, taxTypes, type TaxType, won } from "../lib/staff";
 import type { PayBreakdown } from "../lib/payroll";
+import PayslipDialog from "./payslip-dialog";
 
-type Schedule = { account: { bank: string; number: string; holder: string } | null; name: string; month: string; days: ScheduleDay[]; hourlyWage: number; monthlySalary: number; role: StaffRole; taxType: TaxType; pay: PayBreakdown; minutes: number; workDays: number };
+type Schedule = { account: { bank: string; number: string; holder: string } | null; name: string; month: string; days: ScheduleDay[]; hourlyWage: number; monthlySalary: number; role: StaffRole; taxType: TaxType; pay: PayBreakdown; minutes: number; workDays: number; contract: { signed: boolean; signedAt: string } };
 const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
 const shiftMonth = (month: string, offset: number) => {
   const date = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1 + offset, 1));
@@ -138,6 +139,7 @@ export default function ScheduleApp() {
   const [state, setState] = useState<"loading" | "login" | "ready">("loading");
   const [error, setError] = useState("");
   const [version, setVersion] = useState(0);
+  const [payslipOpen, setPayslipOpen] = useState(false);
 
   const reload = useCallback(() => setVersion((value) => value + 1), []);
   useEffect(() => {
@@ -192,9 +194,26 @@ export default function ScheduleApp() {
 
       <section className="schedule-hero">
         {schedule ? (
-          <h1>
-            <b>{schedule.name}</b>님, 안녕하세요 <span aria-hidden="true">👋</span>
-          </h1>
+          <>
+            <h1>
+              <b>{schedule.name}</b>님, 안녕하세요 <span aria-hidden="true">👋</span>
+            </h1>
+            <div className="schedule-hero-row">
+              {schedule.contract.signed ? (
+                <span className="schedule-contract is-done">
+                  <FileCheck2 size={15} /> 근로계약서 작성 완료
+                  {schedule.contract.signedAt && <small>{new Date(schedule.contract.signedAt).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" })}</small>}
+                </span>
+              ) : (
+                <span className="schedule-contract">
+                  <FileClock size={15} /> 근로계약서 미작성
+                </span>
+              )}
+              <button type="button" className="schedule-payslip-button" onClick={() => setPayslipOpen(true)}>
+                <ReceiptText size={16} /> 급여명세서
+              </button>
+            </div>
+          </>
         ) : (
           <p>일정을 불러오고 있어요…</p>
         )}
@@ -294,6 +313,8 @@ export default function ScheduleApp() {
           </ul>
         </section>
       )}
+
+      {payslipOpen && <PayslipDialog onClose={() => setPayslipOpen(false)} />}
 
       {schedule?.account && (
         <section className="schedule-account" aria-label="급여 받을 계좌">

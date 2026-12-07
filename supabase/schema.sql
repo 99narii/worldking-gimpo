@@ -14,6 +14,7 @@
 --    특별한 즐거움 - 소식·이벤트, 메인 팝업  notices, events, popups, content_revision, save_site_content
 --    이벤트·팝업 이미지               Storage 버킷 site-media (공개 읽기, 업로드는 서버만)
 --    전자 근로계약서(/contract)       contract_links, staff_contracts, issue_contract_link, sign_staff_contract, 비공개 버킷 contracts
+--    급여명세서(관리자 급여 탭 → /schedule) payslips, save_payslip, delete_payslip
 --    변경 기록                        audit_logs (비밀번호·연락처·이름 제외)
 --  메인 히어로·놀이공간 사진은 코드(app/lib/site-data.ts, public/)에 고정되어 DB를 쓰지 않습니다.
 --
@@ -543,6 +544,83 @@ values('contracts','contracts',false,5242880,array['image/png'])
 on conflict(id) do update set public=false,file_size_limit=excluded.file_size_limit,allowed_mime_types=excluded.allowed_mime_types;
 
 -- ─────────────────────────────────────────────
+-- 7-3. 급여명세서 (실제 지급한 금액)
+--   관리자 "급여" 탭에서 대표가 달마다 저장 → 직원 스케줄(/schedule) [급여명세서]에 표시.
+--   저장한 금액이 그대로 명세서입니다(나중에 시급이 바뀌어도 지난 명세서는 그대로).
+--   earnings/deductions: [{"label":"기본급","amount":123000,"detail":"84시간 × 10,320원"}, ...]
+-- ─────────────────────────────────────────────
+create table if not exists public.payslips (
+  id uuid primary key default gen_random_uuid(),
+  staff_id uuid not null references public.staff(id) on delete restrict,
+  pay_month text not null check (pay_month ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'),
+  pay_date date not null,
+  staff_name text not null check (length(trim(staff_name)) between 1 and 30),
+  basis text not null check (basis in ('hourly','monthly')),
+  tax_type text not null check (tax_type in ('insurance','business','daily','none')),
+  hourly_wage integer not null default 0 check (hourly_wage >= 0),
+  monthly_salary integer not null default 0 check (monthly_salary >= 0),
+  work_days integer not null default 0 check (work_days between 0 and 31),
+  work_minutes integer not null default 0 check (work_minutes between 0 and 44640),
+  earnings jsonb not null default '[]' check (jsonb_typeof(earnings) = 'array' and jsonb_array_length(earnings) <= 20),
+  deductions jsonb not null default '[]' check (jsonb_typeof(deductions) = 'array' and jsonb_array_length(deductions) <= 20),
+  gross bigint not null check (gross >= 0),
+  total_deduction bigint not null check (total_deduction >= 0),
+  net bigint not null,
+  note text not null default '' check (length(note) <= 300),
+  revision integer not null default 1,
+  updated_by uuid references public.admin_users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (staff_id, pay_month)
+);
+create index if not exists payslips_month_idx on public.payslips(pay_month);
+
+-- 명세서 저장(새로 만들기 = p_expected_revision 0). 합계는 항목에서 DB가 다시 계산합니다. 대표만.
+create or replace function public.save_payslip(
+  p_staff_id uuid, p_month text, p_pay_date date, p_basis text, p_tax_type text, p_hourly_wage integer, p_monthly_salary integer,
+  p_work_days integer, p_work_minutes integer, p_earnings jsonb, p_deductions jsonb, p_note text, p_expected_revision integer, p_actor uuid
+) returns uuid language plpgsql set search_path='' as $$
+declare v_id uuid; v_revision integer; v_name text; v_gross bigint; v_deduction bigint;
+begin
+  if not exists(select 1 from public.admin_users where id=p_actor and enabled and role='owner') then raise exception 'owner required' using errcode='42501'; end if;
+  select name into v_name from public.staff where id=p_staff_id;
+  if v_name is null then raise exception 'staff not found' using errcode='P0002'; end if;
+  if jsonb_typeof(p_earnings) <> 'array' or jsonb_typeof(p_deductions) <> 'array' or exists(
+    select 1 from jsonb_array_elements(p_earnings || p_deductions) item
+    where jsonb_typeof(item->'amount') <> 'number' or (item->>'amount')::numeric < 0 or (item->>'amount')::numeric <> trunc((item->>'amount')::numeric)
+       or length(trim(coalesce(item->>'label',''))) not between 1 and 30 or length(coalesce(item->>'detail','')) > 80
+  ) then raise exception 'invalid payslip items' using errcode='22023'; end if;
+  select coalesce(sum((item->>'amount')::bigint),0) into v_gross from jsonb_array_elements(p_earnings) item;
+  select coalesce(sum((item->>'amount')::bigint),0) into v_deduction from jsonb_array_elements(p_deductions) item;
+
+  select id, revision into v_id, v_revision from public.payslips where staff_id=p_staff_id and pay_month=p_month for update;
+  if v_id is null then
+    if p_expected_revision <> 0 then raise exception 'payslip changed' using errcode='40001'; end if;
+    insert into public.payslips(staff_id, pay_month, pay_date, staff_name, basis, tax_type, hourly_wage, monthly_salary, work_days, work_minutes, earnings, deductions, gross, total_deduction, net, note, updated_by)
+    values(p_staff_id, p_month, p_pay_date, v_name, p_basis, p_tax_type, p_hourly_wage, p_monthly_salary, p_work_days, p_work_minutes, p_earnings, p_deductions, v_gross, v_deduction, v_gross - v_deduction, coalesce(p_note,''), p_actor)
+    returning id into v_id;
+  else
+    if v_revision <> p_expected_revision then raise exception 'payslip changed' using errcode='40001'; end if;
+    update public.payslips set pay_date=p_pay_date, staff_name=v_name, basis=p_basis, tax_type=p_tax_type, hourly_wage=p_hourly_wage, monthly_salary=p_monthly_salary,
+      work_days=p_work_days, work_minutes=p_work_minutes, earnings=p_earnings, deductions=p_deductions, gross=v_gross, total_deduction=v_deduction,
+      net=v_gross - v_deduction, note=coalesce(p_note,''), revision=revision+1, updated_by=p_actor, updated_at=now()
+    where id=v_id;
+  end if;
+  return v_id;
+end; $$;
+
+-- 지급 취소(명세서 삭제). 대표만. 변경 기록에는 남습니다.
+create or replace function public.delete_payslip(p_id uuid, p_expected_revision integer, p_actor uuid)
+returns void language plpgsql set search_path='' as $$
+begin
+  if not exists(select 1 from public.admin_users where id=p_actor and enabled and role='owner') then raise exception 'owner required' using errcode='42501'; end if;
+  -- 삭제 기록에 누가 지웠는지 남도록 먼저 작성자를 바꿉니다.
+  update public.payslips set updated_by=p_actor where id=p_id and revision=p_expected_revision;
+  if not found then raise exception 'payslip changed' using errcode='40001'; end if;
+  delete from public.payslips where id=p_id;
+end; $$;
+
+-- ─────────────────────────────────────────────
 -- 8. 이벤트·팝업 이미지 저장소 (공개 읽기, 업로드는 로그인한 관리자 → 서버만)
 -- ─────────────────────────────────────────────
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
@@ -565,8 +643,8 @@ declare before_row jsonb; after_row jsonb; row_value jsonb;
 begin
   if tg_op <> 'INSERT' then before_row := to_jsonb(old)-'password_hash'-'phone'-'visitor_name'-'account_number'-'birth_date'-'address'; end if;
   if tg_op <> 'DELETE' then after_row := to_jsonb(new)-'password_hash'-'phone'-'visitor_name'-'account_number'-'birth_date'-'address'; end if;
-  -- 저장 버전 숫자만 바뀐 수정은 기록하지 않습니다.
-  if tg_op='UPDATE' and (before_row-'revision'-'updated_at') = (after_row-'revision'-'updated_at') then return new; end if;
+  -- 저장 버전·작성자만 바뀐 수정은 기록하지 않습니다.
+  if tg_op='UPDATE' and (before_row-'revision'-'updated_at'-'updated_by') = (after_row-'revision'-'updated_at'-'updated_by') then return new; end if;
   row_value:=coalesce(after_row,before_row);
   insert into public.audit_logs(table_name,record_id,operation,actor_id,before_data,after_data)
   values(tg_table_name,coalesce(row_value->>'id',row_value->>'sale_date',row_value->>'work_date'),tg_op,nullif(row_value->>'updated_by','')::uuid,before_row,after_row);
@@ -593,11 +671,11 @@ do $$ declare name text; begin
     execute format('drop trigger if exists touch_updated_at on public.%I',name);
     execute format('create trigger touch_updated_at before update on public.%I for each row execute function public.touch_updated_at()',name);
   end loop;
-  foreach name in array array['reservations','daily_sales','notices','events','popups','attendance_days','staff'] loop
+  foreach name in array array['reservations','daily_sales','notices','events','popups','attendance_days','staff','payslips'] loop
     execute format('drop trigger if exists audit_change on public.%I',name);
     execute format('create trigger audit_change after insert or update or delete on public.%I for each row execute function public.write_audit_log()',name);
   end loop;
-  foreach name in array array['admin_users','daily_sales','staff','attendance_days','reservations','notices','events','popups','content_revision','audit_logs','contract_links','staff_contracts'] loop
+  foreach name in array array['admin_users','daily_sales','staff','attendance_days','reservations','notices','events','popups','content_revision','audit_logs','contract_links','staff_contracts','payslips'] loop
     execute format('alter table public.%I enable row level security',name);
     execute format('revoke all on table public.%I from anon, authenticated',name);
     execute format('grant select,insert,update,delete on table public.%I to service_role',name);
@@ -617,6 +695,7 @@ revoke all on function public.set_reservation_status(uuid,text,uuid) from public
 revoke all on function public.save_site_content(jsonb,jsonb,jsonb,integer,uuid) from public, anon, authenticated;
 revoke all on function public.issue_contract_link(uuid,text,text,timestamptz,uuid) from public, anon, authenticated;
 revoke all on function public.sign_staff_contract(uuid,jsonb,text,text,text,text,text,text,text,text,text,text) from public, anon, authenticated;
+revoke all on function public.save_payslip(uuid,text,date,text,text,integer,integer,integer,integer,jsonb,jsonb,text,integer,uuid), public.delete_payslip(uuid,integer,uuid) from public, anon, authenticated;
 grant execute on function
   public.authenticate_admin(text,text),
   public.save_daily_sale(date,bigint,bigint,bigint,bigint,bigint,text,integer,uuid),
@@ -625,7 +704,9 @@ grant execute on function
   public.set_reservation_status(uuid,text,uuid),
   public.save_site_content(jsonb,jsonb,jsonb,integer,uuid),
   public.issue_contract_link(uuid,text,text,timestamptz,uuid),
-  public.sign_staff_contract(uuid,jsonb,text,text,text,text,text,text,text,text,text,text)
+  public.sign_staff_contract(uuid,jsonb,text,text,text,text,text,text,text,text,text,text),
+  public.save_payslip(uuid,text,date,text,text,integer,integer,integer,integer,jsonb,jsonb,text,integer,uuid),
+  public.delete_payslip(uuid,integer,uuid)
 to service_role;
 
 commit;
