@@ -199,18 +199,24 @@ export default function ScheduleApp() {
               <b>{schedule.name}</b>님, 안녕하세요 <span aria-hidden="true">👋</span>
             </h1>
             <div className="schedule-hero-row">
-              {schedule.contract.signed ? (
-                <span className="schedule-contract is-done">
-                  <FileCheck2 size={15} /> 근로계약서 작성 완료
-                  {schedule.contract.signedAt && <small>{new Date(schedule.contract.signedAt).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" })}</small>}
+              <div className={`schedule-tile ${schedule.contract.signed ? "is-done" : "is-todo"}`}>
+                <span className="schedule-tile-icon" aria-hidden="true">
+                  {schedule.contract.signed ? <FileCheck2 size={18} /> : <FileClock size={18} />}
                 </span>
-              ) : (
-                <span className="schedule-contract">
-                  <FileClock size={15} /> 근로계약서 미작성
+                <span className="schedule-tile-text">
+                  <small>근로계약서</small>
+                  <b>{schedule.contract.signed ? "작성 완료" : "미작성"}</b>
                 </span>
-              )}
-              <button type="button" className="schedule-payslip-button" onClick={() => setPayslipOpen(true)}>
-                <ReceiptText size={16} /> 급여명세서
+              </div>
+              <button type="button" className="schedule-tile is-action" onClick={() => setPayslipOpen(true)}>
+                <span className="schedule-tile-icon" aria-hidden="true">
+                  <ReceiptText size={18} />
+                </span>
+                <span className="schedule-tile-text">
+                  <small>급여명세서</small>
+                  <b>보기</b>
+                </span>
+                <ChevronRight size={18} className="schedule-tile-arrow" aria-hidden="true" />
               </button>
             </div>
           </>
