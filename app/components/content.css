@@ -78,19 +78,9 @@
 .location-section p.location-detail { display: block; width: fit-content; }
 .location-section .location-map-link { display: flex; width: fit-content; margin-top: 24px; }
 
-/* ── 홈 소개 (김포 구래동 키즈카페) ── */
-.home-intro { padding: 64px 0 24px; text-align: center; }
-.home-intro h2 { font-size: clamp(24px, 3vw, 30px); font-weight: 800; letter-spacing: -1px; line-height: 1.4; }
-.home-intro > p { max-width: 720px; margin: 14px auto 0; color: var(--muted); font-size: max(var(--min-font-size), 16px); line-height: 1.9; word-break: keep-all; }
-.home-intro-facts { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 24px 0 0; padding: 0; list-style: none; }
-.home-intro-facts li { display: inline-flex; align-items: center; gap: 7px; padding: 10px 16px; border-radius: 999px; background: #f3eefa; color: #5c4d7a; font-size: max(var(--min-font-size), 15px); font-weight: 600; }
-.home-intro-facts svg { color: var(--green); }
-.home-intro .home-intro-nearby { margin-top: 20px; font-size: max(var(--min-font-size), 15px); }
-.home-intro-nearby a { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; color: var(--green); font-weight: 700; white-space: nowrap; }
-.home-intro-nearby a:hover { color: var(--coral); }
+/* ── 오시는 길: 주변 지역 ── */
 .location-nearby { margin-top: 12px; color: var(--muted); font-size: max(var(--min-font-size), 15px); line-height: 1.7; word-break: keep-all; }
-@media (max-width: 800px) {
-  .home-intro { padding: 44px 0 16px; }
-  .home-intro br { display: none; }
-  .home-intro-facts li { padding: 8px 13px; }
-}
+
+/* 소식 태그: 핀 아이콘과 "공지" 글자 세로 가운데 맞춤 */
+.notice-item .soft-tag { align-items: center; line-height: 1.2; }
+.notice-item .soft-tag svg { flex-shrink: 0; display: block; }

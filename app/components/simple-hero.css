@@ -527,3 +527,47 @@
     font-size: max(var(--min-font-size), 14px);
   }
 }
+
+/* 메인 커버: 히어로가 화면 크기(100dvh)에 꼭 맞아 스크롤할 내용이 생기지 않고, 반투명 헤더는 그 위에 얹힙니다.
+   (가로로 눕힌 휴대폰처럼 화면이 아주 낮으면 내용이 잘리지 않게 히어로가 늘어납니다) */
+.home-cover .simple-hero {
+  height: 100dvh;
+  min-height: 0;
+  padding-top: var(--site-header-height);
+  /* 헤더 자리(header-spacer)만큼 끌어올려 반투명 헤더 밑까지 깔리게 */
+  margin-top: calc(-1 * var(--site-header-height));
+}
+.home-cover .simple-hero-inner {
+  max-height: 100%;
+  padding-top: 24px;
+  padding-bottom: 24px;
+}
+@media (max-width: 800px) {
+  /* 세로 화면: 글·버튼을 먼저 두고, 놀이터 그림이 남는 높이만큼 줄어듭니다 */
+  .home-cover .simple-hero { align-items: stretch; }
+  .home-cover .simple-hero-inner {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    height: 100%;
+    padding-top: 20px;
+    padding-bottom: 16px;
+  }
+  .home-cover .simple-hero-visual {
+    flex: 1 1 0;
+    min-height: 0;
+    height: auto;
+  }
+  .home-cover .simple-hero-visual .playground-svg,
+  .home-cover .simple-hero-visual svg {
+    height: 100%;
+    max-height: 100%;
+  }
+  .home-cover .simple-hero-buttons { flex-direction: row; }
+  .home-cover .simple-hero-buttons .button { flex: 1; padding-left: 12px; padding-right: 12px; }
+}
+@media (max-height: 540px) {
+  .home-cover .simple-hero { height: auto; min-height: 100dvh; }
+  .home-cover .simple-hero-inner { height: auto; max-height: none; }
+  .home-cover .simple-hero-visual { flex: none; height: 300px; }
+}
