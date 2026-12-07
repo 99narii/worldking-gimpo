@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { CheckCircle2, Crown, Download, FileSignature, ShieldAlert } from "lucide-react";
+import { CalendarDays, CheckCircle2, Crown, Download, FileSignature, ShieldAlert } from "lucide-react";
 import { contractClauses, contractIntro, type ContractTerms, koreanDate, scheduleRowLabel } from "../lib/contract";
 import { formatPhone } from "../lib/staff";
 import SignaturePad from "./signature-pad";
@@ -260,6 +260,9 @@ async function saveContractImage(image: string, fileName: string): Promise<"shar
   return "downloaded";
 }
 
+/** 직원 스케줄 페이지 (계약 완료 화면에서 안내) */
+const SCHEDULE_URL = "https://worldking-gimpo.kr/schedule";
+
 function DoneStep({ image, fileName, name }: { image: string; fileName: string; name: string }) {
   const [saved, setSaved] = useState(false);
   const [notice, setNotice] = useState("");
@@ -310,6 +313,17 @@ function DoneStep({ image, fileName, name }: { image: string; fileName: string; 
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img className="contract-result" src={image} alt="서명이 완료된 근로계약서" />
       <p className="contract-cheer">{name}님의 앞날을 항상 응원하겠습니다.</p>
+      <div className="contract-next">
+        <p>
+          <b>근로계약서 작성이 완료되었어요.</b>
+          <br />
+          앞으로 아래 링크에서 내 근무 스케줄과 예상 급여, 급여명세서까지 확인할 수 있어요. (생년월일 6자리로 로그인)
+        </p>
+        {/* 새 탭으로 열어 이 화면(계약서 저장)이 닫히지 않게 합니다 */}
+        <a href={SCHEDULE_URL} target="_blank" rel="noopener noreferrer" className="contract-next-link">
+          <CalendarDays size={18} /> {SCHEDULE_URL.replace(/^https?:\/\//, "")}
+        </a>
+      </div>
     </section>
   );
 }

@@ -44,3 +44,10 @@
 .contract-done .contract-primary { width: 100%; }
 .contract-notice { width: 100%; padding: 10px 12px; border-radius: 10px; background: #e7f2ea; color: #2f7a4a; font-size: 15px; }
 .contract-cheer { margin-top: 10px; font-size: 18px; font-weight: 700; color: #78609c; line-height: 1.6; word-break: keep-all; }
+
+/* 완료 화면: 앞으로 스케줄·급여 보는 곳 안내 */
+.contract-next { margin-top: 18px; padding: 18px; border-radius: 16px; background: #f3eefb; text-align: center; }
+.contract-next p { margin: 0; color: #5d5868; font-size: 15px; line-height: 1.7; word-break: keep-all; }
+.contract-next p b { color: #3d3450; }
+.contract-next-link { display: inline-flex; align-items: center; justify-content: center; gap: 8px; margin-top: 12px; padding: 13px 18px; border-radius: 12px; background: #78609c; color: #fff; font-size: 16px; font-weight: 700; text-decoration: none; word-break: break-all; }
+.contract-next-link:hover { background: #664f8a; }
