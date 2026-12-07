@@ -13,6 +13,7 @@
 --    예약(단체·룸) / 예약 관리          reservations, book_reservation, set_reservation_status
 --    특별한 즐거움 - 소식·이벤트, 메인 팝업  notices, events, popups, content_revision, save_site_content
 --    이벤트·팝업 이미지               Storage 버킷 site-media (공개 읽기, 업로드는 서버만)
+--    전자 근로계약서(/contract)       contract_links, staff_contracts, issue_contract_link, sign_staff_contract, 비공개 버킷 contracts
 --    변경 기록                        audit_logs (비밀번호·연락처·이름 제외)
 --  메인 히어로·놀이공간 사진은 코드(app/lib/site-data.ts, public/)에 고정되어 DB를 쓰지 않습니다.
 --
@@ -176,6 +177,14 @@ alter table public.staff add column if not exists role text not null default 'cr
 alter table public.staff add column if not exists monthly_salary integer not null default 2156880 check (monthly_salary between 0 and 100000000);
 -- 요일별 근무 시간 {"1":{"start":"10:00","end":"14:00","breakMinutes":0}, ...}. 비어 있으면 모든 요일 start_time~end_time
 alter table public.staff add column if not exists day_shifts jsonb not null default '{}'::jsonb check (jsonb_typeof(day_shifts) = 'object');
+-- 크루 근무 구분(평일/주말)과 타임(오픈/미들/마감/all). 비어 있으면 미지정
+alter table public.staff add column if not exists crew_days text not null default '' check (crew_days in ('','weekday','weekend'));
+alter table public.staff add column if not exists crew_shift text not null default '' check (crew_shift in ('','open','middle','close','all'));
+-- 주소·전자 근로계약서 서명 시각
+alter table public.staff add column if not exists address text not null default '' check (length(address) <= 200);
+alter table public.staff add column if not exists contract_signed_at timestamptz;
+drop function if exists public.save_staff(uuid,text,text,text,text,integer,text,text,smallint[],time,time,integer,jsonb,integer,date,date,text,text,text,text,boolean,text,text,boolean,integer,uuid);
+drop function if exists public.save_staff(uuid,text,text,integer,text,text,smallint[],time,time,integer,jsonb,integer,date,date,text,text,text,text,boolean,text,text,boolean,integer,uuid);
 drop function if exists public.save_staff(uuid,text,text,integer,text,text,smallint[],time,time,integer,integer,date,date,text,text,text,text,boolean,text,text,boolean,integer,uuid);
 drop function if exists public.save_staff(uuid,text,text,text,smallint[],time,time,integer,integer,date,date,text,text,text,text,boolean,text,text,boolean,integer,uuid);
 create index if not exists staff_birth_date_idx on public.staff(birth_date) where birth_date <> '';
@@ -186,31 +195,31 @@ revoke all on table public.staff from anon, authenticated;
 grant select on table public.staff to service_role;
 
 create or replace function public.save_staff(
-  p_id uuid, p_name text, p_role text, p_monthly_salary integer, p_phone text, p_birth_date text, p_work_days smallint[], p_start time, p_end time, p_break_minutes integer,
+  p_id uuid, p_name text, p_role text, p_crew_days text, p_crew_shift text, p_monthly_salary integer, p_phone text, p_birth_date text, p_work_days smallint[], p_start time, p_end time, p_break_minutes integer,
   p_day_shifts jsonb, p_hourly_wage integer, p_hire_date date, p_leave_date date,
   p_bank text, p_account_number text, p_account_holder text, p_tax_type text, p_contract boolean,
-  p_memo text, p_special text, p_active boolean, p_expected_revision integer, p_actor uuid
+  p_address text, p_memo text, p_special text, p_active boolean, p_expected_revision integer, p_actor uuid
 ) returns uuid language plpgsql set search_path='' as $$
 declare current_revision integer; result uuid;
 begin
   if not exists(select 1 from public.admin_users where id=p_actor and enabled) then raise exception 'admin required' using errcode='42501'; end if;
   if p_id is null then
     if p_expected_revision <> 0 then raise exception 'staff revision conflict' using errcode='40001'; end if;
-    insert into public.staff(name,role,monthly_salary,phone,birth_date,work_days,start_time,end_time,break_minutes,day_shifts,hourly_wage,hire_date,leave_date,bank,account_number,account_holder,tax_type,contract_signed,memo,special_notes,active,updated_by)
-    values(trim(p_name),p_role,p_monthly_salary,p_phone,p_birth_date,p_work_days,p_start,p_end,p_break_minutes,coalesce(p_day_shifts,'{}'::jsonb),p_hourly_wage,p_hire_date,p_leave_date,p_bank,p_account_number,p_account_holder,p_tax_type,p_contract,p_memo,p_special,p_active,p_actor)
+    insert into public.staff(name,role,crew_days,crew_shift,monthly_salary,phone,birth_date,work_days,start_time,end_time,break_minutes,day_shifts,hourly_wage,hire_date,leave_date,bank,account_number,account_holder,tax_type,contract_signed,address,memo,special_notes,active,updated_by)
+    values(trim(p_name),p_role,coalesce(p_crew_days,''),coalesce(p_crew_shift,''),p_monthly_salary,p_phone,p_birth_date,p_work_days,p_start,p_end,p_break_minutes,coalesce(p_day_shifts,'{}'::jsonb),p_hourly_wage,p_hire_date,p_leave_date,p_bank,p_account_number,p_account_holder,p_tax_type,p_contract,coalesce(p_address,''),p_memo,p_special,p_active,p_actor)
     returning id into result;
     return result;
   end if;
   select revision into current_revision from public.staff where id=p_id for update;
   if current_revision is null or current_revision <> p_expected_revision then raise exception 'staff revision conflict' using errcode='40001'; end if;
-  update public.staff set name=trim(p_name),role=p_role,monthly_salary=p_monthly_salary,phone=p_phone,birth_date=p_birth_date,work_days=p_work_days,start_time=p_start,end_time=p_end,break_minutes=p_break_minutes,day_shifts=coalesce(p_day_shifts,'{}'::jsonb),hourly_wage=p_hourly_wage,hire_date=p_hire_date,leave_date=p_leave_date,
-    bank=p_bank,account_number=p_account_number,account_holder=p_account_holder,tax_type=p_tax_type,contract_signed=p_contract,
+  update public.staff set name=trim(p_name),role=p_role,crew_days=coalesce(p_crew_days,''),crew_shift=coalesce(p_crew_shift,''),monthly_salary=p_monthly_salary,phone=p_phone,birth_date=p_birth_date,work_days=p_work_days,start_time=p_start,end_time=p_end,break_minutes=p_break_minutes,day_shifts=coalesce(p_day_shifts,'{}'::jsonb),hourly_wage=p_hourly_wage,hire_date=p_hire_date,leave_date=p_leave_date,
+    bank=p_bank,account_number=p_account_number,account_holder=p_account_holder,tax_type=p_tax_type,contract_signed=p_contract,address=coalesce(p_address,''),
     memo=p_memo,special_notes=p_special,active=p_active,revision=revision+1,updated_by=p_actor,updated_at=now()
   where id=p_id;
   return p_id;
 end; $$;
-revoke all on function public.save_staff(uuid,text,text,integer,text,text,smallint[],time,time,integer,jsonb,integer,date,date,text,text,text,text,boolean,text,text,boolean,integer,uuid) from public, anon, authenticated;
-grant execute on function public.save_staff(uuid,text,text,integer,text,text,smallint[],time,time,integer,jsonb,integer,date,date,text,text,text,text,boolean,text,text,boolean,integer,uuid) to service_role;
+revoke all on function public.save_staff(uuid,text,text,text,text,integer,text,text,smallint[],time,time,integer,jsonb,integer,date,date,text,text,text,text,boolean,text,text,text,boolean,integer,uuid) from public, anon, authenticated;
+grant execute on function public.save_staff(uuid,text,text,text,text,integer,text,text,smallint[],time,time,integer,jsonb,integer,date,date,text,text,text,text,boolean,text,text,text,boolean,integer,uuid) to service_role;
 
 -- ─────────────────────────────────────────────
 -- 5. 근태 관리 (하루 1행, 근무자 목록 JSON)
@@ -459,6 +468,81 @@ begin
 end; $$;
 
 -- ─────────────────────────────────────────────
+-- 7-2. 전자 근로계약서
+--   관리자가 직원별 서명 링크 발급(7일, 1회용, 이름·연락처 5회 실패 시 잠금)
+--   → 직원 서명 → 계약서 원본(조건 JSON·해시)·이미지 보관(근로기준법상 3년, 삭제하지 않음)
+-- ─────────────────────────────────────────────
+create table if not exists public.contract_links (
+  id uuid primary key default gen_random_uuid(),
+  staff_id uuid not null references public.staff(id) on delete cascade,
+  token_hash text not null unique check (length(token_hash) = 64),  -- 링크 원문이 아닌 SHA-256 해시만 저장
+  terms_hash text not null check (length(terms_hash) = 64),          -- 발급 당시 근무 조건. 바뀌면 링크 무효
+  expires_at timestamptz not null,
+  failed_attempts integer not null default 0 check (failed_attempts >= 0),
+  used_at timestamptz,
+  revoked_at timestamptz,
+  created_by uuid references public.admin_users(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create index if not exists contract_links_staff_idx on public.contract_links(staff_id, created_at desc);
+
+create table if not exists public.staff_contracts (
+  id uuid primary key default gen_random_uuid(),
+  staff_id uuid not null references public.staff(id) on delete restrict,
+  link_id uuid references public.contract_links(id) on delete set null,
+  terms jsonb not null check (jsonb_typeof(terms) = 'object'),
+  terms_hash text not null check (length(terms_hash) = 64),
+  signer_name text not null check (length(trim(signer_name)) between 1 and 30),
+  birth_date text not null check (birth_date ~ '^[0-9]{6}$'),
+  bank text not null check (length(bank) between 1 and 20),
+  account_number text not null check (account_number ~ '^[0-9-]{4,30}$'),
+  account_holder text not null check (length(account_holder) between 1 and 30),
+  address text not null check (length(address) between 1 and 200),
+  image_path text not null,
+  signature_path text not null,
+  user_agent text not null default '' check (length(user_agent) <= 300),
+  signed_at timestamptz not null default now()
+);
+create index if not exists staff_contracts_staff_idx on public.staff_contracts(staff_id, signed_at desc);
+
+-- 서명 링크 발급: 그 직원의 기존 링크는 모두 무효로 하고 새 링크 하나만 남깁니다.
+create or replace function public.issue_contract_link(p_staff_id uuid, p_token_hash text, p_terms_hash text, p_expires_at timestamptz, p_actor uuid)
+returns uuid language plpgsql set search_path='' as $$
+declare result uuid;
+begin
+  if not exists(select 1 from public.admin_users where id=p_actor and enabled and role='owner') then raise exception 'owner required' using errcode='42501'; end if;
+  update public.contract_links set revoked_at=now() where staff_id=p_staff_id and used_at is null and revoked_at is null;
+  insert into public.contract_links(staff_id, token_hash, terms_hash, expires_at, created_by)
+  values(p_staff_id, p_token_hash, p_terms_hash, p_expires_at, p_actor) returning id into result;
+  return result;
+end; $$;
+
+-- 서명 제출: 링크 사용 처리 + 계약서 보관 + 직원 정보 반영을 한 번에. 이미 쓴 링크면 아무것도 바뀌지 않습니다.
+create or replace function public.sign_staff_contract(
+  p_link_id uuid, p_terms jsonb, p_terms_hash text, p_signer_name text, p_birth_date text, p_bank text, p_account_number text,
+  p_account_holder text, p_address text, p_image_path text, p_signature_path text, p_user_agent text
+) returns uuid language plpgsql set search_path='' as $$
+declare target uuid; result uuid;
+begin
+  update public.contract_links set used_at=now()
+  where id=p_link_id and used_at is null and revoked_at is null and expires_at > now() and failed_attempts < 5 and terms_hash=p_terms_hash
+  returning staff_id into target;
+  if target is null then raise exception '계약서 재발급을 요청하세요.' using errcode='P0001'; end if;
+  insert into public.staff_contracts(staff_id, link_id, terms, terms_hash, signer_name, birth_date, bank, account_number, account_holder, address, image_path, signature_path, user_agent)
+  values(target, p_link_id, p_terms, p_terms_hash, trim(p_signer_name), p_birth_date, trim(p_bank), p_account_number, trim(p_account_holder), trim(p_address), p_image_path, p_signature_path, left(coalesce(p_user_agent,''),300))
+  returning id into result;
+  update public.staff set birth_date=p_birth_date, bank=trim(p_bank), account_number=p_account_number, account_holder=trim(p_account_holder),
+    address=trim(p_address), contract_signed=true, contract_signed_at=now(), revision=revision+1, updated_by=null, updated_at=now()
+  where id=target;
+  return result;
+end; $$;
+
+-- 계약서 이미지·서명 보관용 비공개 버킷 (서버만 읽고 쓰며, 관리자에게는 몇 분짜리 임시 주소로 보여 줍니다)
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
+values('contracts','contracts',false,5242880,array['image/png'])
+on conflict(id) do update set public=false,file_size_limit=excluded.file_size_limit,allowed_mime_types=excluded.allowed_mime_types;
+
+-- ─────────────────────────────────────────────
 -- 8. 이벤트·팝업 이미지 저장소 (공개 읽기, 업로드는 로그인한 관리자 → 서버만)
 -- ─────────────────────────────────────────────
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
@@ -479,8 +563,8 @@ create index if not exists audit_logs_created_idx on public.audit_logs(created_a
 create or replace function public.write_audit_log() returns trigger language plpgsql security definer set search_path='' as $$
 declare before_row jsonb; after_row jsonb; row_value jsonb;
 begin
-  if tg_op <> 'INSERT' then before_row := to_jsonb(old)-'password_hash'-'phone'-'visitor_name'-'account_number'-'birth_date'; end if;
-  if tg_op <> 'DELETE' then after_row := to_jsonb(new)-'password_hash'-'phone'-'visitor_name'-'account_number'-'birth_date'; end if;
+  if tg_op <> 'INSERT' then before_row := to_jsonb(old)-'password_hash'-'phone'-'visitor_name'-'account_number'-'birth_date'-'address'; end if;
+  if tg_op <> 'DELETE' then after_row := to_jsonb(new)-'password_hash'-'phone'-'visitor_name'-'account_number'-'birth_date'-'address'; end if;
   -- 저장 버전 숫자만 바뀐 수정은 기록하지 않습니다.
   if tg_op='UPDATE' and (before_row-'revision'-'updated_at') = (after_row-'revision'-'updated_at') then return new; end if;
   row_value:=coalesce(after_row,before_row);
@@ -513,7 +597,7 @@ do $$ declare name text; begin
     execute format('drop trigger if exists audit_change on public.%I',name);
     execute format('create trigger audit_change after insert or update or delete on public.%I for each row execute function public.write_audit_log()',name);
   end loop;
-  foreach name in array array['admin_users','daily_sales','staff','attendance_days','reservations','notices','events','popups','content_revision','audit_logs'] loop
+  foreach name in array array['admin_users','daily_sales','staff','attendance_days','reservations','notices','events','popups','content_revision','audit_logs','contract_links','staff_contracts'] loop
     execute format('alter table public.%I enable row level security',name);
     execute format('revoke all on table public.%I from anon, authenticated',name);
     execute format('grant select,insert,update,delete on table public.%I to service_role',name);
@@ -531,13 +615,17 @@ revoke all on function public.sales_summary(text,date,date) from public, anon, a
 revoke all on function public.book_reservation(uuid,date,time,time,text,text,integer,integer,text,text,boolean) from public, anon, authenticated;
 revoke all on function public.set_reservation_status(uuid,text,uuid) from public, anon, authenticated;
 revoke all on function public.save_site_content(jsonb,jsonb,jsonb,integer,uuid) from public, anon, authenticated;
+revoke all on function public.issue_contract_link(uuid,text,text,timestamptz,uuid) from public, anon, authenticated;
+revoke all on function public.sign_staff_contract(uuid,jsonb,text,text,text,text,text,text,text,text,text,text) from public, anon, authenticated;
 grant execute on function
   public.authenticate_admin(text,text),
   public.save_daily_sale(date,bigint,bigint,bigint,bigint,bigint,text,integer,uuid),
   public.sales_summary(text,date,date),
   public.book_reservation(uuid,date,time,time,text,text,integer,integer,text,text,boolean),
   public.set_reservation_status(uuid,text,uuid),
-  public.save_site_content(jsonb,jsonb,jsonb,integer,uuid)
+  public.save_site_content(jsonb,jsonb,jsonb,integer,uuid),
+  public.issue_contract_link(uuid,text,text,timestamptz,uuid),
+  public.sign_staff_contract(uuid,jsonb,text,text,text,text,text,text,text,text,text,text)
 to service_role;
 
 commit;

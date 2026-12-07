@@ -2,9 +2,10 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { FileCheck2, FileX2, Plus, Save, Search, Users } from "lucide-react";
-import { emptyStaff, formatPhone, maskAccount, MINIMUM_MONTHLY, MINIMUM_WAGE, payFor, scheduleTimesLabel, shiftOn, hasDayShifts, weeklyMinutes, type DayShift, staffRoles, type StaffRole, type Staff, taxTypes, type TaxType, weekdayLabels, weekdayOrder, won, workDaysLabel } from "../lib/staff";
+import { crewBadge, crewDayTypes, type CrewDayType, crewShiftTypes, type CrewShiftType, emptyStaff, formatPhone, maskAccount, MINIMUM_MONTHLY, MINIMUM_WAGE, payFor, scheduleTimesLabel, shiftOn, hasDayShifts, weeklyMinutes, type DayShift, staffRoles, type StaffRole, type Staff, taxTypes, type TaxType, weekdayLabels, weekdayOrder, won, workDaysLabel } from "../lib/staff";
 import { formatMinutes, workedMinutes } from "../lib/attendance";
 import { EmptyState, Field } from "./admin-ui";
+import ContractBox from "./contract-box";
 
 type Filter = "active" | "inactive" | "all";
 
@@ -172,6 +173,7 @@ export default function StaffPanel() {
                       <strong>
                         {item.name}
                         <span className={`staff-role ${item.role}`}>{item.role === "manager" ? "매니저" : "크루"}</span>
+                        {crewBadge(item) && <span className="staff-crew-badge">{crewBadge(item)}</span>}
                         {!item.active && <em>퇴사</em>}
                       </strong>
                       <small>
@@ -221,6 +223,30 @@ export default function StaffPanel() {
                   </button>
                 ))}
               </div>
+              {draft.role === "crew" && (
+                <div className="staff-crew-types">
+                  <div>
+                    <span className="admin-field-label">근무 구분</span>
+                    <div className="staff-crew-choices" role="radiogroup" aria-label="근무 구분">
+                      {(Object.entries(crewDayTypes) as [CrewDayType, string][]).map(([key, label]) => (
+                        <button type="button" role="radio" key={key} aria-checked={draft.crewDays === key} className={draft.crewDays === key ? "active" : ""} onClick={() => set("crewDays", draft.crewDays === key ? "" : key)}>
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <span className="admin-field-label">타임</span>
+                    <div className="staff-crew-choices" role="radiogroup" aria-label="타임">
+                      {(Object.entries(crewShiftTypes) as [CrewShiftType, string][]).map(([key, label]) => (
+                        <button type="button" role="radio" key={key} aria-checked={draft.crewShift === key} className={draft.crewShift === key ? "active" : ""} onClick={() => set("crewShift", draft.crewShift === key ? "" : key)}>
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
               <div className="admin-form-grid">
                 <Field label="이름 *">
                   <input required maxLength={30} value={draft.name} onChange={(event) => set("name", event.target.value)} placeholder="홍길동" autoComplete="off" />
@@ -255,6 +281,9 @@ export default function StaffPanel() {
                       if (event.target.value) set("active", false);
                     }}
                   />
+                </Field>
+                <Field label="주소">
+                  <input maxLength={200} value={draft.address} onChange={(event) => set("address", event.target.value)} placeholder="근로계약서 서명 때 직원이 입력하면 자동으로 채워져요" autoComplete="off" />
                 </Field>
               </div>
 
@@ -410,6 +439,7 @@ export default function StaffPanel() {
                   <span>근로계약서 작성 완료</span>
                 </label>
               </div>
+              {draft.id && <ContractBox key={draft.id} staffId={draft.id} staffName={draft.name} dirty={dirty} />}
 
               <div className="admin-form-grid">
                 <Field label="메모">

@@ -1,7 +1,7 @@
 // 변경 기록(audit_logs)의 이전/이후 값을 사람이 읽는 문장으로 바꿉니다.
 import { attendanceStatuses } from "./attendance";
 import { reservationStatuses, reservationTypes } from "./site-data";
-import { staffRoles, taxTypes, weekdayLabels, weekdayOrder } from "./staff";
+import { crewDayTypes, crewShiftTypes, staffRoles, taxTypes, weekdayLabels, weekdayOrder } from "./staff";
 
 type Row = Record<string, unknown> | null;
 export type AuditInput = { table: string; operation: "INSERT" | "UPDATE" | "DELETE"; before: Row; after: Row };
@@ -41,6 +41,8 @@ const FIELDS: Record<string, Record<string, Field>> = {
   },
   staff: {
     name: { label: "이름" }, role: { label: "유형", format: (v) => staffRoles[v as keyof typeof staffRoles] ?? plain(v) },
+    crew_days: { label: "근무 구분", format: (v) => crewDayTypes[v as keyof typeof crewDayTypes] ?? "미지정" },
+    crew_shift: { label: "타임", format: (v) => crewShiftTypes[v as keyof typeof crewShiftTypes] ?? "미지정" },
     work_days: { label: "근무 요일", format: days }, start_time: { label: "출근", format: time }, end_time: { label: "퇴근", format: time },
     break_minutes: { label: "휴게", format: (v) => `${v}분` }, day_shifts: { label: "요일별 시간", format: dayShifts },
     hourly_wage: { label: "시급", format: won }, monthly_salary: { label: "월급", format: won },

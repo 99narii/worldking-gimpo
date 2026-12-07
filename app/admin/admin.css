@@ -303,3 +303,31 @@
 .audit-dialog { margin: auto; inset: 0; }
 .audit-type-tabs { flex-basis: auto; }
 .audit-filters > .audit-type-tabs + label { margin-left: auto; }
+
+/* 크루 근무 구분·타임 */
+.staff-crew-types { display: grid; grid-template-columns: auto 1fr; gap: 12px 20px; margin: -6px 0 18px; }
+.staff-crew-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.staff-crew-choices button { padding: 8px 14px; border: 1px solid #dfe4d6; border-radius: 999px; background: #fff; color: var(--ink); font-size: max(var(--min-font-size), 13px); font-weight: 600; }
+.staff-crew-choices button.active { border-color: var(--green); background: #f0ebf8; color: #5c4d7a; }
+.staff-crew-badge { display: inline-block; margin-left: 4px; padding: 1px 7px; border-radius: 4px; background: #f3eefa; color: #6b5a8c; font-size: max(var(--min-font-size), 11px); font-weight: 700; vertical-align: middle; }
+@media (max-width: 560px) { .staff-crew-types { grid-template-columns: 1fr; } }
+
+/* 전자 근로계약서 (직원 상세) */
+.contract-box { display: flex; flex-direction: column; gap: 10px; margin: 18px 0; padding: 16px 18px; border: 1px solid #e3dbef; border-radius: 12px; background: #fbf9fe; }
+.contract-box-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: #5c4d7a; }
+.contract-box-head strong { font-size: max(var(--min-font-size), 15px); }
+.contract-state { padding: 3px 9px; border-radius: 999px; background: #eeebf3; color: #6b6480; font-size: max(var(--min-font-size), 12px); font-weight: 700; }
+.contract-state.done { background: #e7f2ea; color: #2f7a4a; }
+.contract-state.warn { background: #fbf0e2; color: #94601e; }
+.contract-state.wait { background: #e6eefb; color: #2f5fa3; }
+.contract-problems { margin: 0; padding-left: 18px; color: #a8416a; font-size: max(var(--min-font-size), 13px); line-height: 1.7; }
+.contract-box-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.contract-box-actions button, .contract-link button { display: inline-flex; align-items: center; gap: 6px; }
+.contract-link { display: flex; gap: 8px; }
+.contract-link input { flex: 1; min-width: 0; font-size: 13px !important; }
+.contract-box-message { color: #2f7a4a; }
+.contract-history { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.contract-history li { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 8px; background: #fff; border: 1px solid #ece8f2; font-size: max(var(--min-font-size), 13px); }
+.contract-history li span { flex: 1; }
+.contract-history em { font-style: normal; color: #94601e; }
+.contract-history a { display: inline-flex; align-items: center; gap: 4px; color: #5c4d7a; font-weight: 700; }

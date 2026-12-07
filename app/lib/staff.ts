@@ -2,6 +2,12 @@ export const staffRoles = { crew: "크루 (시급제)", manager: "매니저 (월
 export type StaffRole = keyof typeof staffRoles;
 export const taxTypes = { insurance: "4대보험", business: "사업소득(3.3%)", daily: "일용직", none: "신고 안 함" } as const;
 export type TaxType = keyof typeof taxTypes;
+/** 크루 근무 구분과 타임. 목록 배지에 "평/오픈"처럼 줄여서 보여 줍니다. */
+export const crewDayTypes = { weekday: "평일", weekend: "주말" } as const;
+export type CrewDayType = keyof typeof crewDayTypes;
+export const crewShiftTypes = { open: "오픈", middle: "미들", close: "마감", all: "all" } as const;
+export type CrewShiftType = keyof typeof crewShiftTypes;
+const crewDayShort: Record<CrewDayType, string> = { weekday: "평", weekend: "주" };
 /** 2026년 최저시급(원). 매년 고시 금액으로 바꿔 주세요. 새 직원 시급의 기본값입니다. */
 export const MINIMUM_WAGE = 10320;
 /** 월 최저임금 = 최저시급 × 209시간 (주 40시간 + 주휴 8시간 기준). 매니저 월급의 기본값입니다. */
@@ -15,6 +21,10 @@ export type Staff = {
   name: string;
   /** crew = 시급제 파트타이머, manager = 월급제 */
   role: StaffRole;
+  /** 크루만: 평일/주말 ("" = 미지정) */
+  crewDays: CrewDayType | "";
+  /** 크루만: 오픈/미들/마감/all ("" = 미지정) */
+  crewShift: CrewShiftType | "";
   phone: string;
   /** 생년월일 6자리 YYMMDD (직원 일정 페이지 로그인에 사용) */
   birthDate: string;
@@ -35,6 +45,10 @@ export type Staff = {
   accountHolder: string;
   taxType: TaxType;
   contract: boolean;
+  /** 주소 (전자 근로계약서 서명 때 직원이 입력) */
+  address: string;
+  /** 전자 근로계약서 서명 시각 (없으면 "") */
+  contractSignedAt: string;
   memo: string;
   special: string;
   active: boolean;
@@ -58,6 +72,8 @@ export function emptyStaff(): Staff {
     id: "",
     name: "",
     role: "crew",
+    crewDays: "",
+    crewShift: "",
     phone: "",
     birthDate: "",
     workDays: [],
@@ -74,6 +90,8 @@ export function emptyStaff(): Staff {
     accountHolder: "",
     taxType: "insurance",
     contract: false,
+    address: "",
+    contractSignedAt: "",
     memo: "",
     special: "",
     active: true,
@@ -164,11 +182,16 @@ export function maskAccountTail(value: string, count = 3) {
 export function redactStaff(person: Staff): Staff {
   return {
     ...emptyStaff(),
-    id: person.id, name: person.name, role: person.role, taxType: person.taxType, active: person.active,
+    id: person.id, name: person.name, role: person.role, crewDays: person.crewDays, crewShift: person.crewShift, taxType: person.taxType, active: person.active,
     workDays: person.workDays, start: person.start, end: person.end, breakMinutes: person.breakMinutes, dayShifts: person.dayShifts,
     hireDate: person.hireDate, leaveDate: person.leaveDate, revision: person.revision, updatedAt: person.updatedAt,
     hourlyWage: 0, monthlySalary: 0,
   };
+}
+/** 크루 배지: "평/오픈", "주/all", "미들" 등. 매니저나 미지정이면 "" */
+export function crewBadge(person: Pick<Staff, "role" | "crewDays" | "crewShift">) {
+  if (person.role !== "crew") return "";
+  return [person.crewDays ? crewDayShort[person.crewDays] : "", person.crewShift ? crewShiftTypes[person.crewShift] : ""].filter(Boolean).join("/");
 }
 export function workDaysLabel(days: number[]) {
   return weekdayOrder.filter((day) => days.includes(day)).map((day) => weekdayLabels[day]).join("·") || "미정";
@@ -211,6 +234,8 @@ export function validateStaff(input: unknown): StaffInput {
   if (!Number.isSafeInteger(hourlyWage) || hourlyWage < 0 || hourlyWage > 1_000_000) throw new Error("시급은 0원 이상 100만 원 이하의 정수로 입력해 주세요.");
   if (typeof value.role !== "string" || !(value.role in staffRoles)) throw new Error("직원 유형(매니저/크루)을 선택해 주세요.");
   const role = value.role as StaffRole;
+  const crewDays = role === "crew" && typeof value.crewDays === "string" && value.crewDays in crewDayTypes ? (value.crewDays as CrewDayType) : "";
+  const crewShift = role === "crew" && typeof value.crewShift === "string" && value.crewShift in crewShiftTypes ? (value.crewShift as CrewShiftType) : "";
   const monthlySalary = Number(value.monthlySalary);
   if (!Number.isSafeInteger(monthlySalary) || monthlySalary < 0 || monthlySalary > 100_000_000) throw new Error("월급은 0원 이상 1억 원 이하의 정수로 입력해 주세요.");
   if (role === "manager" && monthlySalary === 0) throw new Error("매니저의 월급을 입력해 주세요.");
@@ -227,6 +252,8 @@ export function validateStaff(input: unknown): StaffInput {
     id,
     name,
     role,
+    crewDays,
+    crewShift,
     phone,
     birthDate,
     workDays,
@@ -243,6 +270,8 @@ export function validateStaff(input: unknown): StaffInput {
     accountHolder: text(value.accountHolder, 30, "예금주"),
     taxType: value.taxType as TaxType,
     contract: value.contract === true,
+    address: text(value.address, 200, "주소"),
+    contractSignedAt: "",
     memo: text(value.memo, 500, "메모"),
     special: text(value.special, 500, "특이사항"),
     active: value.active !== false,

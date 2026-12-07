@@ -14,5 +14,10 @@
   "sns": {
     "instagram": "https://www.instagram.com/worldking_gimpo/",
     "youtube": "https://www.youtube.com/@%EC%9B%94%EB%93%9C%ED%82%B9%EA%B9%80%ED%8F%AC"
+  },
+  "contract": {
+    "periodMonths": 1,
+    "payDay": 10,
+    "duties": "키즈카페 운영 보조(고객 응대, 놀이시설 안전 관리, 매장 청소 등)"
   }
 }

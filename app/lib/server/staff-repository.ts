@@ -23,15 +23,15 @@ async function readLocal(): Promise<Staff[]> {
 }
 
 type StaffRow = {
-  id: string; name: string; role: StaffRole; monthly_salary: number; phone: string; birth_date: string; work_days: number[]; start_time: string; end_time: string; break_minutes: number; day_shifts: DayShifts | null;
+  id: string; name: string; role: StaffRole; crew_days: string | null; crew_shift: string | null; monthly_salary: number; phone: string; birth_date: string; work_days: number[]; start_time: string; end_time: string; break_minutes: number; day_shifts: DayShifts | null;
   hourly_wage: number; hire_date: string | null; leave_date: string | null;
   bank: string; account_number: string; account_holder: string; tax_type: TaxType; contract_signed: boolean;
-  memo: string; special_notes: string; active: boolean; revision: number; updated_at: string;
+  memo: string; special_notes: string; address: string | null; contract_signed_at: string | null; active: boolean; revision: number; updated_at: string;
 };
 const fromRow = (row: StaffRow): Staff => ({
-  id: row.id, name: row.name, role: row.role, monthlySalary: row.monthly_salary, phone: row.phone, birthDate: row.birth_date ?? "", workDays: row.work_days, start: row.start_time.slice(0, 5), end: row.end_time.slice(0, 5),
+  id: row.id, name: row.name, role: row.role, crewDays: (row.crew_days ?? "") as Staff["crewDays"], crewShift: (row.crew_shift ?? "") as Staff["crewShift"], monthlySalary: row.monthly_salary, phone: row.phone, birthDate: row.birth_date ?? "", workDays: row.work_days, start: row.start_time.slice(0, 5), end: row.end_time.slice(0, 5),
   breakMinutes: row.break_minutes, dayShifts: row.day_shifts ?? {}, hourlyWage: row.hourly_wage, hireDate: row.hire_date ?? "", leaveDate: row.leave_date ?? "", bank: row.bank, accountNumber: row.account_number, accountHolder: row.account_holder, taxType: row.tax_type,
-  contract: row.contract_signed, memo: row.memo, special: row.special_notes, active: row.active, revision: row.revision, updatedAt: row.updated_at,
+  contract: row.contract_signed, address: row.address ?? "", contractSignedAt: row.contract_signed_at ?? "", memo: row.memo, special: row.special_notes, active: row.active, revision: row.revision, updatedAt: row.updated_at,
 });
 const byName = (a: Staff, b: Staff) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, "ko");
 
@@ -51,9 +51,9 @@ export async function saveStaff(input: StaffInput, actorId: string): Promise<str
   const { expectedRevision, ...staff } = input;
   if (hasSupabase()) {
     const { data, error } = await getSupabase().rpc("save_staff", {
-      p_id: staff.id || null, p_name: staff.name, p_role: staff.role, p_monthly_salary: staff.monthlySalary, p_phone: staff.phone, p_birth_date: staff.birthDate, p_work_days: staff.workDays, p_start: staff.start, p_end: staff.end,
+      p_id: staff.id || null, p_name: staff.name, p_role: staff.role, p_crew_days: staff.crewDays, p_crew_shift: staff.crewShift, p_monthly_salary: staff.monthlySalary, p_phone: staff.phone, p_birth_date: staff.birthDate, p_work_days: staff.workDays, p_start: staff.start, p_end: staff.end,
       p_break_minutes: staff.breakMinutes, p_day_shifts: staff.dayShifts, p_hourly_wage: staff.hourlyWage, p_hire_date: staff.hireDate || null, p_leave_date: staff.leaveDate || null, p_bank: staff.bank, p_account_number: staff.accountNumber, p_account_holder: staff.accountHolder,
-      p_tax_type: staff.taxType, p_contract: staff.contract, p_memo: staff.memo, p_special: staff.special, p_active: staff.active,
+      p_tax_type: staff.taxType, p_contract: staff.contract, p_address: staff.address, p_memo: staff.memo, p_special: staff.special, p_active: staff.active,
       p_expected_revision: expectedRevision, p_actor: actorId,
     });
     if (error?.code === "40001") throw new StaffConflict(conflictMessage);

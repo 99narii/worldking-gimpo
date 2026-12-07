@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import ScrollRestoration from "./components/scroll-restoration";
 import { SITE_DESCRIPTION, SITE_KEYWORDS, SITE_TITLE, SITE_URL } from "./lib/seo";
 import "./globals.css";
@@ -31,5 +32,5 @@ export const metadata: Metadata = {
   },
 };
 export default function RootLayout({ children }: { children: React.ReactNode }) {
-  return <html lang="ko" data-scroll-behavior="smooth"><body><ScrollRestoration />{children}</body></html>;
+  return <html lang="ko" data-scroll-behavior="smooth"><body>{/* 주소(URL)를 읽는 부분이라 Suspense 안에 둡니다(동적 주소 페이지 미리 만들기 오류 방지) */}<Suspense fallback={null}><ScrollRestoration /></Suspense>{children}</body></html>;
 }
