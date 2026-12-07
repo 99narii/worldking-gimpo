@@ -39,3 +39,8 @@
 .contract-hint { text-align: center; font-size: 13px; }
 .contract-result { width: 100%; height: auto; border: 1px solid #e6e1ee; border-radius: 10px; margin-top: 8px; }
 @media (max-width: 520px) { .contract-grid { grid-template-columns: 1fr; } }
+.contract-warning { display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 12px 14px; border-radius: 12px; background: #fff4e5; border: 1px solid #f3d6a8; color: #8a5a12; font-size: 15px; line-height: 1.6; text-align: left; }
+.contract-warning svg { flex-shrink: 0; margin-top: 3px; }
+.contract-done .contract-primary { width: 100%; }
+.contract-notice { width: 100%; padding: 10px 12px; border-radius: 10px; background: #e7f2ea; color: #2f7a4a; font-size: 15px; }
+.contract-cheer { margin-top: 10px; font-size: 18px; font-weight: 700; color: #78609c; line-height: 1.6; word-break: keep-all; }

@@ -56,13 +56,13 @@ export function buildContractTerms(person: Staff): ContractTerms {
   return {
     version: 1,
     title: CONTRACT_TITLE,
-    employer: { name: STORE_INFO.name, address: STORE_INFO.address, phone: STORE_INFO.phone, representative: STORE_INFO.representative },
+    employer: { name: STORE_INFO.name, address: STORE_INFO.address.replace(/,?\s*지하\s*(\d+)층/, ", B$1"), phone: STORE_INFO.phone, representative: STORE_INFO.representative },
     employee: { name: person.name, phone: person.phone },
     startDate: person.hireDate,
     // 퇴사일이 정해져 있으면 그날까지, 아니면 기본 계약기간(store-info.json contract.periodMonths, 기본 1개월) 후 자동 연장
     endDate: person.leaveDate || contractEnd(person.hireDate, STORE_INFO.contract.periodMonths),
     autoRenew: !person.leaveDate,
-    workplace: STORE_INFO.address,
+    workplace: STORE_INFO.contract.workplace,
     duties: STORE_INFO.contract.duties,
     schedule,
     weeklyMinutes: schedule.reduce((sum, day) => sum + day.minutes, 0),
@@ -109,7 +109,12 @@ export function contractClauses(terms: ContractTerms): ContractClause[] {
     { title: "3. 업무의 내용", lines: [terms.duties] },
     {
       title: "4. 근로일 및 근로일별 근로시간",
-      lines: [`1주 소정근로시간: ${hoursLabel(terms.weeklyMinutes)} · 휴게시간은 근로시간 도중에 부여함`, "주휴일: 1주 동안의 소정근로일을 개근하고 1주 소정근로시간이 15시간 이상인 경우 유급 주휴일을 부여함"],
+      lines: [
+        `1주 소정근로시간: ${hoursLabel(terms.weeklyMinutes)}`,
+        "근로일 및 근로시간은 최소 7일 이전에 사업주와 근로자가 상호 협의하여 동의한 경우 변경할 수 있음",
+        "휴게시간: 무급이며, 근로시간 도중에 상호 협의하에 부여함",
+        "주휴일: 1주 동안의 소정근로일을 개근하고 1주 소정근로시간이 15시간 이상인 경우 유급 주휴일을 부여함",
+      ],
       table: terms.schedule,
     },
     {

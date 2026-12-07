@@ -6,7 +6,7 @@ import { formatPhone } from "../lib/staff";
 import SignaturePad from "./signature-pad";
 
 const REISSUE = "계약서 재발급을 요청하세요.";
-type Step = { kind: "checking" } | { kind: "invalid"; message: string } | { kind: "verify" } | { kind: "form"; terms: ContractTerms } | { kind: "done"; image: string; fileName: string };
+type Step = { kind: "checking" } | { kind: "invalid"; message: string } | { kind: "verify" } | { kind: "form"; terms: ContractTerms } | { kind: "done"; image: string; fileName: string; name: string };
 
 async function call(body: Record<string, unknown>) {
   const response = await fetch("/api/contract", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -80,7 +80,7 @@ export default function ContractApp({ token }: { token: string }) {
             const { ok, status, result } = await call({ action: "submit", token, ...fields });
             setBusy(false);
             if (ok) {
-              setStep({ kind: "done", image: result.image, fileName: result.fileName });
+              setStep({ kind: "done", image: result.image, fileName: result.fileName, name: String(fields.name).trim() });
               window.scrollTo({ top: 0 });
             } else if (status === 401 && /본인 확인/.test(result.error ?? "")) {
               setError("");
@@ -90,23 +90,7 @@ export default function ContractApp({ token }: { token: string }) {
         />
       )}
 
-      {step.kind === "done" && (
-        <section className="contract-card contract-done">
-          <CheckCircle2 size={44} />
-          <h1>
-            제출이 완료되었습니다.
-            <br />
-            앞으로 잘 부탁드립니다.
-          </h1>
-          <p className="contract-muted">아래 근로계약서 이미지를 꼭 저장해 두세요.</p>
-          <a className="contract-primary" href={step.image} download={step.fileName}>
-            <Download size={18} /> 계약서 이미지 저장
-          </a>
-          {/* data URL 이미지라 next/image 최적화 대상이 아닙니다 */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className="contract-result" src={step.image} alt="서명이 완료된 근로계약서" />
-        </section>
-      )}
+      {step.kind === "done" && <DoneStep image={step.image} fileName={step.fileName} name={step.name} />}
     </main>
   );
 }
@@ -244,5 +228,88 @@ function FormStep({ terms, busy, error, onSubmit }: { terms: ContractTerms; busy
         {!ready && <p className="contract-muted contract-hint">모든 칸 입력, 두 가지 동의, 서명을 마치면 제출할 수 있어요.</p>}
       </form>
     </>
+  );
+}
+
+const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+/**
+ * 계약서 이미지 저장.
+ * - 아이폰: 공유 창 → "이미지 저장"으로 사진 앱에 저장 (웹은 사진 앱에 직접 쓸 수 없어 공유 창을 씁니다)
+ * - 갤럭시 등: 새 창 없이 파일로 내려받기 → 갤러리 "다운로드" 앨범
+ */
+async function saveContractImage(image: string, fileName: string): Promise<"shared" | "downloaded" | "cancelled"> {
+  const blob = await (await fetch(image)).blob();
+  const file = new File([blob], fileName, { type: "image/png" });
+  if (isIOS() && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] });
+      return "shared";
+    } catch (error) {
+      if ((error as Error).name === "AbortError") return "cancelled";
+    }
+  }
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  return "downloaded";
+}
+
+function DoneStep({ image, fileName, name }: { image: string; fileName: string; name: string }) {
+  const [saved, setSaved] = useState(false);
+  const [notice, setNotice] = useState("");
+  // 저장하기 전에 페이지를 닫거나 이동하려 하면 한 번 더 묻습니다(브라우저가 지원하는 경우).
+  useEffect(() => {
+    if (saved) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [saved]);
+
+  return (
+    <section className="contract-card contract-done">
+      <CheckCircle2 size={44} />
+      <h1>
+        제출이 완료되었습니다.
+        <br />
+        앞으로 잘 부탁드립니다.
+      </h1>
+      <div className="contract-warning" role="alert">
+        <ShieldAlert size={18} />
+        <span>
+          <b>이 화면을 나가면 링크가 만료되어 계약서를 다시 볼 수 없어요.</b> 지금 바로 이미지를 저장해 주세요.
+        </span>
+      </div>
+      <button
+        type="button"
+        className="contract-primary"
+        onClick={async () => {
+          try {
+            const result = await saveContractImage(image, fileName);
+            if (result === "cancelled") return;
+            setSaved(true);
+            setNotice(result === "shared" ? "공유 창에서 '이미지 저장'을 누르면 사진 앱에 저장돼요." : "저장했어요. 갤러리의 '다운로드' 앨범이나 내 파일에서 볼 수 있어요.");
+          } catch {
+            setNotice("저장하지 못했어요. 아래 이미지를 길게 눌러 저장해 주세요.");
+          }
+        }}
+      >
+        <Download size={18} /> 계약서 이미지 저장
+      </button>
+      {notice && <p className="contract-notice">{notice}</p>}
+      <p className="contract-muted contract-hint">저장이 안 되면 아래 이미지를 길게 눌러 &apos;이미지 저장&apos;을 선택해 주세요. (카카오톡에서 열었다면 이 방법이 가장 확실해요)</p>
+      {/* data URL 이미지라 next/image 최적화 대상이 아닙니다 */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img className="contract-result" src={image} alt="서명이 완료된 근로계약서" />
+      <p className="contract-cheer">{name}님의 앞날을 항상 응원하겠습니다.</p>
+    </section>
   );
 }
