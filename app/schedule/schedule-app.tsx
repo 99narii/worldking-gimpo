@@ -219,6 +219,11 @@ export default function ScheduleApp() {
                 <ChevronRight size={18} className="schedule-tile-arrow" aria-hidden="true" />
               </button>
             </div>
+            {schedule.account && (
+              <p className="schedule-account-line">
+                <span>급여 계좌</span> {schedule.account.bank} {schedule.account.number} <small>({schedule.account.holder})</small>
+              </p>
+            )}
           </>
         ) : (
           <p>일정을 불러오고 있어요…</p>
@@ -321,16 +326,6 @@ export default function ScheduleApp() {
       )}
 
       {payslipOpen && <PayslipDialog onClose={() => setPayslipOpen(false)} />}
-
-      {schedule?.account && (
-        <section className="schedule-account" aria-label="급여 받을 계좌">
-          <span>급여 받을 계좌</span>
-          <strong>
-            {schedule.account.bank} {schedule.account.number}
-          </strong>
-          <small>예금주 {schedule.account.holder}</small>
-        </section>
-      )}
     </main>
   );
 }

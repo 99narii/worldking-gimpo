@@ -85,10 +85,6 @@
 .schedule-hero h1 b { color: var(--green); font-weight: 800; }
 
 /* 급여 받을 계좌 */
-.schedule-account { margin-top: 16px; padding: 18px 20px; border-radius: 18px; border: 1px solid #e6e1ee; background: #fff; display: flex; flex-direction: column; gap: 6px; }
-.schedule-account > span { color: var(--muted); font-size: max(var(--min-font-size), 13px); }
-.schedule-account strong { font-size: 18px; letter-spacing: .5px; font-variant-numeric: tabular-nums; color: var(--ink); }
-.schedule-account small { color: var(--muted); font-size: max(var(--min-font-size), 13px); line-height: 1.6; }
 
 /* 근로계약서 상태 · 급여명세서 버튼 */
 .schedule-hero-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 16px; }
@@ -123,3 +119,8 @@
   .schedule-tile-icon { width: 32px; height: 32px; }
   .schedule-tile-arrow { display: none; }
 }
+
+/* 급여 계좌 (인사말 카드 안, 한 줄) */
+.schedule-account-line { margin-top: 12px; color: var(--muted); font-size: max(var(--min-font-size), 13px); line-height: 1.5; font-variant-numeric: tabular-nums; word-break: keep-all; }
+.schedule-account-line span { margin-right: 4px; padding: 2px 7px; border-radius: 6px; background: #ffffffb3; color: #78609c; font-weight: 700; font-size: max(var(--min-font-size), 12px); }
+.schedule-account-line small { font-size: inherit; }
