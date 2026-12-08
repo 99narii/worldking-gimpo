@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { CalendarDays, CheckCircle2, Crown, Download, FileSignature, ShieldAlert } from "lucide-react";
 import { contractClauses, contractIntro, lineParts, type ContractTerms, koreanDate, scheduleRowLabel } from "../lib/contract";
+import { STORE_INFO } from "../lib/site-info";
 import { formatPhone } from "../lib/staff";
 import SignaturePad from "./signature-pad";
 
@@ -158,7 +159,7 @@ function FormStep({ terms, busy, error, onSubmit }: { terms: ContractTerms; busy
         ))}
         <section className="contract-parties">
           <p>
-            <b>사업주</b> {terms.employer.name} · 대표 {terms.employer.representative} · {terms.employer.phone}
+            <b>사업주</b> {terms.employer.name} ({STORE_INFO.businessNumber}) · 대표 {terms.employer.representative} · {terms.employer.phone}
           </p>
           <p>{terms.employer.address}</p>
           <p className="contract-muted">근로개시일 {koreanDate(terms.startDate)}</p>

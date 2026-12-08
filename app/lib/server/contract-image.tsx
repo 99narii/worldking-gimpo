@@ -3,6 +3,7 @@ import "server-only";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
+import { STORE_INFO } from "../site-info";
 import { contractClauses, contractIntro, lineParts, type ContractSigner, type ContractTerms, koreanDate, scheduleRowLabel } from "../contract";
 
 // A4 세로 비율(150dpi 근처). 글꼴: Pretendard(SIL OFL, assets/fonts)
@@ -72,6 +73,7 @@ export async function renderContractImage(terms: ContractTerms, signer: Contract
           <div style={{ display: "flex", flexDirection: "column", flex: 1, padding: "18px 22px", border: `1px solid ${line}`, borderRadius: 10 }}>
             <div style={{ display: "flex", fontSize: 21, fontWeight: 700, marginBottom: 8 }}>(사업주)</div>
             {row("사업체명", terms.employer.name)}
+            {row("사업자번호", STORE_INFO.businessNumber)}
             {row("전화", terms.employer.phone)}
             {row("주소", terms.employer.address)}
             <div style={{ display: "flex", alignItems: "center", fontSize: 19, marginTop: 4 }}>
