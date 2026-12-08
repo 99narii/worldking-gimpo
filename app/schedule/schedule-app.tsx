@@ -1,13 +1,12 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Crown, FileCheck2, FileClock, LogOut, ReceiptText } from "lucide-react";
+import { ChevronLeft, ChevronRight, Crown, LogOut } from "lucide-react";
 import { attendanceStatuses, formatMinutes, koreaDate, type ScheduleDay } from "../lib/attendance";
 import { type StaffRole, taxTypes, type TaxType, won } from "../lib/staff";
 import type { PayBreakdown } from "../lib/payroll";
-import PayslipDialog from "./payslip-dialog";
 
-type Schedule = { account: { bank: string; number: string; holder: string } | null; name: string; month: string; days: ScheduleDay[]; hourlyWage: number; monthlySalary: number; role: StaffRole; taxType: TaxType; pay: PayBreakdown; minutes: number; workDays: number; contract: { signed: boolean; signedAt: string } };
+type Schedule = { name: string; month: string; days: ScheduleDay[]; hourlyWage: number; monthlySalary: number; role: StaffRole; taxType: TaxType; pay: PayBreakdown; minutes: number; workDays: number };
 const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
 const shiftMonth = (month: string, offset: number) => {
   const date = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1 + offset, 1));
@@ -34,8 +33,8 @@ function Login({ onDone }: { onDone: () => void }) {
       });
       const result = await response.json();
       if (response.status === 409 && result.needName) {
-        // 안내 문구 없이 이름 입력칸만 보여 줍니다.
         setNeedName(true);
+        setError(result.error);
         return;
       }
       if (!response.ok) throw new Error(result.error);
@@ -76,18 +75,13 @@ function Login({ onDone }: { onDone: () => void }) {
             inputMode="numeric"
             autoComplete="off"
             maxLength={6}
-            placeholder="911212"
+            placeholder="000101"
             aria-describedby="schedule-login-error"
             value={birth}
             onChange={(event) => {
               const value = event.target.value.replace(/\D/g, "").slice(0, 6);
               setBirth(value);
               setError("");
-              // 생년월일을 고치면 이름 확인 단계를 처음부터 다시 합니다.
-              if (needName && value !== birth) {
-                setNeedName(false);
-                setName("");
-              }
               if (value.length === 6 && !needName) void submit(value);
             }}
           />
@@ -139,7 +133,6 @@ export default function ScheduleApp() {
   const [state, setState] = useState<"loading" | "login" | "ready">("loading");
   const [error, setError] = useState("");
   const [version, setVersion] = useState(0);
-  const [payslipOpen, setPayslipOpen] = useState(false);
 
   const reload = useCallback(() => setVersion((value) => value + 1), []);
   useEffect(() => {
@@ -193,52 +186,18 @@ export default function ScheduleApp() {
       </header>
 
       <section className="schedule-hero">
-        {schedule ? (
-          <>
-            <h1>
-              <b>{schedule.name}</b>님, 안녕하세요 <span aria-hidden="true">👋</span>
-            </h1>
-            <div className="schedule-hero-row">
-              <div className={`schedule-tile ${schedule.contract.signed ? "is-done" : "is-todo"}`}>
-                <span className="schedule-tile-icon" aria-hidden="true">
-                  {schedule.contract.signed ? <FileCheck2 size={18} /> : <FileClock size={18} />}
-                </span>
-                <span className="schedule-tile-text">
-                  <small>근로계약서</small>
-                  <b>{schedule.contract.signed ? "작성 완료" : "미작성"}</b>
-                </span>
-              </div>
-              <button type="button" className="schedule-tile is-action" onClick={() => setPayslipOpen(true)}>
-                <span className="schedule-tile-icon" aria-hidden="true">
-                  <ReceiptText size={18} />
-                </span>
-                <span className="schedule-tile-text">
-                  <small>급여명세서</small>
-                  <b>보기</b>
-                </span>
-                <ChevronRight size={18} className="schedule-tile-arrow" aria-hidden="true" />
-              </button>
-            </div>
-            {schedule.account && (
-              <p className="schedule-account-line">
-                <span>급여 계좌</span> {schedule.account.bank} {schedule.account.number} <small>({schedule.account.holder})</small>
-              </p>
-            )}
-          </>
-        ) : (
-          <p>일정을 불러오고 있어요…</p>
-        )}
+        <p>{schedule ? `${schedule.name}님, 안녕하세요` : "일정을 불러오고 있어요…"}</p>
       </section>
 
       <section className="schedule-calendar" aria-label={`${month} 근무 달력`}>
         <div className="schedule-month">
-          <button type="button" aria-label="이전 달" disabled={month <= shiftMonth(today.slice(0, 7), -1)} onClick={() => setMonth(shiftMonth(month, -1))}>
+          <button type="button" aria-label="이전 달" onClick={() => setMonth(shiftMonth(month, -1))}>
             <ChevronLeft size={20} />
           </button>
           <h1>
             {month.slice(0, 4)}년 <b>{Number(month.slice(5))}월</b>
           </h1>
-          <button type="button" aria-label="다음 달" disabled={month >= shiftMonth(today.slice(0, 7), 1)} onClick={() => setMonth(shiftMonth(month, 1))}>
+          <button type="button" aria-label="다음 달" onClick={() => setMonth(shiftMonth(month, 1))}>
             <ChevronRight size={20} />
           </button>
         </div>
@@ -287,7 +246,7 @@ export default function ScheduleApp() {
             <span>{Number(month.slice(5))}월 예상 급여</span>
             <strong>{won(schedule.pay.net)}</strong>
             <small>
-              {schedule.role === "manager" ? `매니저 · 월급 ${won(schedule.monthlySalary)}` : `크루 · 시급 ${won(schedule.hourlyWage)}`} · {taxTypes[schedule.taxType]} · 근무 {schedule.workDays}일, 총{" "}
+              {schedule.role === "manager" ? `매니저 · 월급 ${won(schedule.monthlySalary)}` : `크루 · 시급 ${won(schedule.hourlyWage)}`} · {taxTypes[schedule.taxType]} · {schedule.workDays}일{" "}
               {formatMinutes(schedule.minutes)}
             </small>
           </div>
@@ -302,12 +261,6 @@ export default function ScheduleApp() {
               </dt>
               <dd>{won(schedule.pay.basePay)}</dd>
             </div>
-            {schedule.pay.weeklyHolidayPay > 0 && (
-              <div>
-                <dt>주휴수당 ({schedule.pay.weeklyHolidayWeeks}주)</dt>
-                <dd>{won(schedule.pay.weeklyHolidayPay)}</dd>
-              </div>
-            )}
             {schedule.pay.deductions.map((item) => (
               <div key={item.label} className="is-minus">
                 <dt>{item.label}</dt>
@@ -320,7 +273,7 @@ export default function ScheduleApp() {
             </div>
           </dl>
           <ul className="schedule-pay-terms">
-            <li>{schedule.role === "manager" ? "월급 기준이며, 월 중간 입사·퇴사는 근무한 날짜만큼 계산돼요." : "달력에 등록된 일정(확정 전 일정 포함) × 시급으로 계산했어요. 휴게시간은 빠져 있어요. 주휴수당은 한 주(월~일) 15시간 이상 근무하고 결근이 없을 때 포함돼요."}</li>
+            <li>{schedule.role === "manager" ? "월급 기준이며, 월 중간 입사·퇴사는 근무한 날짜만큼 계산돼요." : "달력에 등록된 일정(확정 전 일정 포함) × 시급으로 계산했어요. 휴게시간은 빠져 있어요."}</li>
             <li>일정 변경, 추가 근무, 각종 수당은 반영되지 않았을 수 있어요.</li>
             <li>
               {schedule.pay.deductions.length
@@ -330,8 +283,6 @@ export default function ScheduleApp() {
           </ul>
         </section>
       )}
-
-      {payslipOpen && <PayslipDialog onClose={() => setPayslipOpen(false)} />}
     </main>
   );
 }
