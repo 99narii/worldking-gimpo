@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { CalendarDays, CheckCircle2, Crown, Download, FileSignature, ShieldAlert } from "lucide-react";
-import { contractClauses, contractIntro, type ContractTerms, koreanDate, scheduleRowLabel } from "../lib/contract";
+import { contractClauses, contractIntro, lineParts, type ContractTerms, koreanDate, scheduleRowLabel } from "../lib/contract";
 import { formatPhone } from "../lib/staff";
 import SignaturePad from "./signature-pad";
 
@@ -152,7 +152,7 @@ function FormStep({ terms, busy, error, onSubmit }: { terms: ContractTerms; busy
               </ul>
             )}
             {clause.lines.map((line, index) => (
-              <p key={index}>{line}</p>
+              <p key={index}>{lineParts(line).map((part, i) => (part.bold ? <strong key={i}>{part.text}</strong> : part.text))}</p>
             ))}
           </section>
         ))}

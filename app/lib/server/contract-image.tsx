@@ -3,7 +3,7 @@ import "server-only";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
-import { contractClauses, contractIntro, type ContractSigner, type ContractTerms, koreanDate, scheduleRowLabel } from "../contract";
+import { contractClauses, contractIntro, lineParts, type ContractSigner, type ContractTerms, koreanDate, scheduleRowLabel } from "../contract";
 
 // A4 세로 비율(150dpi 근처). 글꼴: Pretendard(SIL OFL, assets/fonts)
 const WIDTH = 1240;
@@ -55,7 +55,10 @@ export async function renderContractImage(terms: ContractTerms, signer: Contract
               )}
               {clause.lines.map((text, index) => (
                 <div key={index} style={{ display: "flex", fontSize: 18, lineHeight: 1.45, marginLeft: 20, marginTop: 2, color: "#2c2933" }}>
-                  {`· ${text}`}
+                  <span style={{ whiteSpace: "pre" }}>· </span>
+                  {lineParts(text).map((part, i) => (
+                    <span key={i} style={{ whiteSpace: "pre-wrap", flexShrink: 1, fontWeight: part.bold ? 700 : 400, color: part.bold ? ink : undefined }}>{part.text}</span>
+                  ))}
                 </div>
               ))}
             </div>

@@ -13,7 +13,7 @@ export async function POST(request: Request) {
   }
   const birth = typeof body?.birth === "string" ? body.birth.trim() : "";
   const name = typeof body?.name === "string" ? body.name.trim().slice(0, 30) : "";
-  if (!/^\d{6}$/.test(birth)) return Response.json({ error: "생년월일 6자리를 입력해 주세요. (예: 911212)" }, { status: 400, headers: noStore });
+  if (!/^\d{6}$/.test(birth)) return Response.json({ error: "생년월일 6자리를 입력해 주세요. (예: 000101)" }, { status: 400, headers: noStore });
   try {
     const matches = (await getStaff()).filter((person) => person.birthDate === birth && canViewSchedule(person));
     // 이름은 띄어쓰기를 무시하고 비교합니다("유 도겸" = "유도겸").

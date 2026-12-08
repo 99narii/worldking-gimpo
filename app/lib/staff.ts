@@ -8,8 +8,8 @@ export type CrewDayType = keyof typeof crewDayTypes;
 export const crewShiftTypes = { open: "오픈", middle: "미들", close: "마감", all: "all" } as const;
 export type CrewShiftType = keyof typeof crewShiftTypes;
 const crewDayShort: Record<CrewDayType, string> = { weekday: "평", weekend: "주" };
-/** 2026년 최저시급(원). 매년 고시 금액으로 바꿔 주세요. 새 직원 시급의 기본값입니다. */
-export const MINIMUM_WAGE = 10320;
+/** 현재 적용 최저시급(원). 매년 고시 금액으로 바꿔 주세요. 새 직원 시급의 기본값입니다. */
+export const MINIMUM_WAGE = 10700;
 /** 월 최저임금 = 최저시급 × 209시간 (주 40시간 + 주휴 8시간 기준). 매니저 월급의 기본값입니다. */
 export const MINIMUM_MONTHLY = MINIMUM_WAGE * 209;
 export const weekdayLabels = ["일", "월", "화", "수", "목", "금", "토"] as const;
@@ -204,7 +204,7 @@ export function validateStaff(input: unknown): StaffInput {
   if (!name) throw new Error("직원 이름을 입력해 주세요.");
   const phone = text(value.phone, 20, "연락처");
   const birthDate = typeof value.birthDate === "string" ? value.birthDate.trim() : "";
-  if (birthDate && !validBirthDate(birthDate)) throw new Error("생년월일은 911212처럼 6자리 숫자로 입력해 주세요.");
+  if (birthDate && !validBirthDate(birthDate)) throw new Error("생년월일은 처럼 6자리 숫자로 입력해 주세요.");
   if (phone && !/^0\d{1,2}-?\d{3,4}-?\d{4}$/.test(phone)) throw new Error("연락처 형식을 확인해 주세요. (예: 010-1234-5678)");
   if (!Array.isArray(value.workDays) || value.workDays.some((day) => !Number.isInteger(day) || day < 0 || day > 6))
     throw new Error("근무 요일을 다시 선택해 주세요.");

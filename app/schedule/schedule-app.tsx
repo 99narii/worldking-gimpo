@@ -232,13 +232,13 @@ export default function ScheduleApp() {
 
       <section className="schedule-calendar" aria-label={`${month} 근무 달력`}>
         <div className="schedule-month">
-          <button type="button" aria-label="이전 달" onClick={() => setMonth(shiftMonth(month, -1))}>
+          <button type="button" aria-label="이전 달" disabled={month <= shiftMonth(today.slice(0, 7), -1)} onClick={() => setMonth(shiftMonth(month, -1))}>
             <ChevronLeft size={20} />
           </button>
           <h1>
             {month.slice(0, 4)}년 <b>{Number(month.slice(5))}월</b>
           </h1>
-          <button type="button" aria-label="다음 달" onClick={() => setMonth(shiftMonth(month, 1))}>
+          <button type="button" aria-label="다음 달" disabled={month >= shiftMonth(today.slice(0, 7), 1)} onClick={() => setMonth(shiftMonth(month, 1))}>
             <ChevronRight size={20} />
           </button>
         </div>
@@ -287,7 +287,7 @@ export default function ScheduleApp() {
             <span>{Number(month.slice(5))}월 예상 급여</span>
             <strong>{won(schedule.pay.net)}</strong>
             <small>
-              {schedule.role === "manager" ? `매니저 · 월급 ${won(schedule.monthlySalary)}` : `크루 · 시급 ${won(schedule.hourlyWage)}`} · {taxTypes[schedule.taxType]} · {schedule.workDays}일{" "}
+              {schedule.role === "manager" ? `매니저 · 월급 ${won(schedule.monthlySalary)}` : `크루 · 시급 ${won(schedule.hourlyWage)}`} · {taxTypes[schedule.taxType]} · 근무 {schedule.workDays}일, 총{" "}
               {formatMinutes(schedule.minutes)}
             </small>
           </div>
@@ -302,6 +302,12 @@ export default function ScheduleApp() {
               </dt>
               <dd>{won(schedule.pay.basePay)}</dd>
             </div>
+            {schedule.pay.weeklyHolidayPay > 0 && (
+              <div>
+                <dt>주휴수당 ({schedule.pay.weeklyHolidayWeeks}주)</dt>
+                <dd>{won(schedule.pay.weeklyHolidayPay)}</dd>
+              </div>
+            )}
             {schedule.pay.deductions.map((item) => (
               <div key={item.label} className="is-minus">
                 <dt>{item.label}</dt>
@@ -314,7 +320,7 @@ export default function ScheduleApp() {
             </div>
           </dl>
           <ul className="schedule-pay-terms">
-            <li>{schedule.role === "manager" ? "월급 기준이며, 월 중간 입사·퇴사는 근무한 날짜만큼 계산돼요." : "달력에 등록된 일정(확정 전 일정 포함) × 시급으로 계산했어요. 휴게시간은 빠져 있어요."}</li>
+            <li>{schedule.role === "manager" ? "월급 기준이며, 월 중간 입사·퇴사는 근무한 날짜만큼 계산돼요." : "달력에 등록된 일정(확정 전 일정 포함) × 시급으로 계산했어요. 휴게시간은 빠져 있어요. 주휴수당은 한 주(월~일) 15시간 이상 근무하고 결근이 없을 때 포함돼요."}</li>
             <li>일정 변경, 추가 근무, 각종 수당은 반영되지 않았을 수 있어요.</li>
             <li>
               {schedule.pay.deductions.length

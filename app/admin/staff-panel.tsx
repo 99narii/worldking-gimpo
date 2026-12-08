@@ -9,12 +9,21 @@ import ContractBox from "./contract-box";
 import PayslipHistory from "./payslip-history";
 
 type Filter = "active" | "inactive" | "all";
+/** 근무 구분 필터: 매니저 / 크루 평일 / 크루 주말 */
+const GROUPS = [
+  ["any", "전체", () => true],
+  ["manager", "매니저", (item: Staff) => item.role === "manager"],
+  ["weekday", "평일", (item: Staff) => item.role === "crew" && item.crewDays === "weekday"],
+  ["weekend", "주말", (item: Staff) => item.role === "crew" && item.crewDays === "weekend"],
+] as const;
+type Group = (typeof GROUPS)[number][0];
 
 export default function StaffPanel() {
   const router = useRouter();
   const [staff, setStaff] = useState<Staff[]>([]);
   const [draft, setDraft] = useState<Staff>(emptyStaff);
   const [filter, setFilter] = useState<Filter>("active");
+  const [group, setGroup] = useState<Group>("any");
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -106,8 +115,10 @@ export default function StaffPanel() {
   }
 
   const keyword = query.trim();
-  const visible = staff.filter(
-    (item) => (filter === "all" || (filter === "active") === item.active) && (!keyword || item.name.includes(keyword) || item.phone.replace(/-/g, "").includes(keyword.replace(/-/g, ""))),
+  const byStatus = staff.filter((item) => filter === "all" || (filter === "active") === item.active);
+  const inGroup = GROUPS.find(([key]) => key === group)![2];
+  const visible = byStatus.filter(
+    (item) => inGroup(item) && (!keyword || item.name.includes(keyword) || item.phone.replace(/-/g, "").includes(keyword.replace(/-/g, ""))),
   );
   const activeCount = staff.filter((item) => item.active).length;
   const dailyMinutes = workedMinutes({ status: "work", start: draft.start, end: draft.end, breakMinutes: draft.breakMinutes });
@@ -157,6 +168,14 @@ export default function StaffPanel() {
               ).map(([key, label]) => (
                 <button type="button" key={key} className={filter === key ? "active" : ""} aria-pressed={filter === key} onClick={() => setFilter(key)}>
                   {label}
+                </button>
+              ))}
+            </div>
+            <div className="staff-group-chips" role="group" aria-label="근무 구분">
+              {GROUPS.map(([key, label, match]) => (
+                <button type="button" key={key} className={group === key ? "active" : ""} aria-pressed={group === key} onClick={() => setGroup(key)}>
+                  {label}
+                  <small>{byStatus.filter(match).length}</small>
                 </button>
               ))}
             </div>
@@ -250,10 +269,10 @@ export default function StaffPanel() {
               )}
               <div className="admin-form-grid">
                 <Field label="이름 *">
-                  <input required maxLength={30} value={draft.name} onChange={(event) => set("name", event.target.value)} placeholder="홍길동" autoComplete="off" />
+                  <input required maxLength={30} value={draft.name} onChange={(event) => set("name", event.target.value)} autoComplete="off" />
                 </Field>
                 <Field label="연락처">
-                  <input type="tel" inputMode="numeric" value={draft.phone} onChange={(event) => set("phone", formatPhone(event.target.value))} placeholder="010-1234-5678" autoComplete="off" />
+                  <input type="tel" inputMode="numeric" value={draft.phone} onChange={(event) => set("phone", formatPhone(event.target.value))} autoComplete="off" />
                 </Field>
                 <Field label="생년월일 (6자리)">
                   <input
@@ -262,7 +281,6 @@ export default function StaffPanel() {
                     pattern="[0-9]{6}"
                     value={draft.birthDate}
                     onChange={(event) => set("birthDate", event.target.value.replace(/\D/g, "").slice(0, 6))}
-                    placeholder="911212"
                     autoComplete="off"
                   />
                 </Field>
@@ -284,7 +302,7 @@ export default function StaffPanel() {
                   />
                 </Field>
                 <Field label="주소">
-                  <input maxLength={200} value={draft.address} onChange={(event) => set("address", event.target.value)} placeholder="근로계약서 서명 때 직원이 입력하면 자동으로 채워져요" autoComplete="off" />
+                  <input maxLength={200} value={draft.address} onChange={(event) => set("address", event.target.value)} autoComplete="off" />
                 </Field>
               </div>
 
@@ -406,7 +424,7 @@ export default function StaffPanel() {
                 )}
                 <div className="staff-account-grid">
                   <Field label="은행">
-                    <input maxLength={20} value={draft.bank} onChange={(event) => set("bank", event.target.value)} placeholder="국민" list="staff-banks" autoComplete="off" />
+                    <input maxLength={20} value={draft.bank} onChange={(event) => set("bank", event.target.value)} list="staff-banks" autoComplete="off" />
                   </Field>
                   <Field label="계좌번호">
                     <input
@@ -414,12 +432,11 @@ export default function StaffPanel() {
                       maxLength={30}
                       value={draft.accountNumber}
                       onChange={(event) => set("accountNumber", event.target.value.replace(/[^0-9-]/g, ""))}
-                      placeholder="숫자만 입력"
                       autoComplete="off"
                     />
                   </Field>
                   <Field label="예금주">
-                    <input maxLength={30} value={draft.accountHolder} onChange={(event) => set("accountHolder", event.target.value)} placeholder={draft.name || "본인"} autoComplete="off" />
+                    <input maxLength={30} value={draft.accountHolder} onChange={(event) => set("accountHolder", event.target.value)} autoComplete="off" />
                   </Field>
                 </div>
                 <datalist id="staff-banks">
@@ -445,10 +462,10 @@ export default function StaffPanel() {
 
               <div className="admin-form-grid">
                 <Field label="메모">
-                  <textarea rows={3} maxLength={500} value={draft.memo} onChange={(event) => set("memo", event.target.value)} placeholder="담당 업무, 입사일 등" />
+                  <textarea rows={3} maxLength={500} value={draft.memo} onChange={(event) => set("memo", event.target.value)} />
                 </Field>
                 <Field label="특이사항">
-                  <textarea rows={3} maxLength={500} value={draft.special} onChange={(event) => set("special", event.target.value)} placeholder="건강, 근무 제한, 주의 사항 등" />
+                  <textarea rows={3} maxLength={500} value={draft.special} onChange={(event) => set("special", event.target.value)} />
                 </Field>
               </div>
 

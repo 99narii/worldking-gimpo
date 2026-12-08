@@ -151,7 +151,7 @@ create table if not exists public.staff (
   start_time time not null default '09:30',
   end_time time not null default '21:00',
   break_minutes integer not null default 60 check (break_minutes between 0 and 600),
-  hourly_wage integer not null default 10320 check (hourly_wage between 0 and 1000000),
+  hourly_wage integer not null default 10700 check (hourly_wage between 0 and 1000000),
   hire_date date,
   leave_date date,
   bank text not null default '' check (length(bank) <= 20),
@@ -170,7 +170,8 @@ create table if not exists public.staff (
   check (leave_date is null or hire_date is null or leave_date >= hire_date)
 );
 -- 이전 버전의 07-staff.sql을 이미 실행한 경우를 위한 컬럼 추가
-alter table public.staff add column if not exists hourly_wage integer not null default 10320 check (hourly_wage between 0 and 1000000);
+alter table public.staff add column if not exists hourly_wage integer not null default 10700 check (hourly_wage between 0 and 1000000);
+alter table public.staff alter column hourly_wage set default 10700;  -- 최저시급(app/lib/staff.ts MINIMUM_WAGE와 같게)
 alter table public.staff add column if not exists hire_date date;
 alter table public.staff add column if not exists leave_date date;
 alter table public.staff add column if not exists birth_date text not null default '' check (birth_date ~ '^([0-9]{6})?$');
@@ -547,7 +548,7 @@ on conflict(id) do update set public=false,file_size_limit=excluded.file_size_li
 -- 7-3. 급여명세서 (실제 지급한 금액)
 --   관리자 "급여" 탭에서 대표가 달마다 저장 → 직원 스케줄(/schedule) [급여명세서]에 표시.
 --   저장한 금액이 그대로 명세서입니다(나중에 시급이 바뀌어도 지난 명세서는 그대로).
---   earnings/deductions: [{"label":"기본급","amount":123000,"detail":"84시간 × 10,320원"}, ...]
+--   earnings/deductions: [{"label":"기본급","amount":123000,"detail":"84시간 × 10,700원"}, ...]
 -- ─────────────────────────────────────────────
 create table if not exists public.payslips (
   id uuid primary key default gen_random_uuid(),

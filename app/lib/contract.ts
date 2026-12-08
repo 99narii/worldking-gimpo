@@ -101,7 +101,10 @@ const insurance = (taxType: TaxType) => {
   return [`고용보험 ${mark(employment)}`, `산재보험 ${mark(true)}`, `국민연금 ${mark(all)}`, `건강보험 ${mark(all)}`].join(" · ");
 };
 
+/** lines 안의 **굵게** 표시는 계약서 화면·이미지에서 굵은 글씨로 보입니다. */
 export type ContractClause = { title: string; lines: string[]; table?: ContractDay[] };
+/** "**굵게**" 표시를 [{ text, bold }] 조각으로 나눕니다. */
+export const lineParts = (line: string) => line.split(/\*\*(.+?)\*\*/).map((text, index) => ({ text, bold: index % 2 === 1 })).filter((part) => part.text);
 
 /** 계약서 본문 조항 */
 export function contractClauses(terms: ContractTerms): ContractClause[] {
@@ -124,6 +127,8 @@ export function contractClauses(terms: ContractTerms): ContractClause[] {
         `1주 소정근로시간: ${hoursLabel(terms.weeklyMinutes)}`,
         "근로일 및 근로시간은 최소 7일 이전에 사업주와 근로자가 상호 협의하여 동의한 경우 변경할 수 있음",
         "휴게시간: 무급이며, 근로시간 도중에 상호 협의하에 부여함",
+        // 크루(단시간근로자): 소정근로시간 초과 근로는 동의가 있어야 하고 1주 12시간 한도(기간제법 제6조)
+        ...(manager ? [] : ["연장·추가 근무: 소정근로시간을 초과하는 근무는 사업주와 근로자가 상호 협의하여 근로자가 동의한 경우에 한하여 1주 12시간 이내에서 할 수 있음"]),
         manager
           ? "주휴일: 1주 동안의 소정근로일을 개근한 경우 유급 주휴일을 부여함"
           : "주휴일: 1주 동안의 소정근로일을 개근하고 1주 소정근로시간이 15시간 이상인 경우 유급 주휴일을 부여함",
@@ -134,15 +139,15 @@ export function contractClauses(terms: ContractTerms): ContractClause[] {
       title: "5. 임금",
       lines: manager
         ? [
-            `월급: ${won(terms.wage.amount)} (주휴수당 포함)`,
+            `월급: **${won(terms.wage.amount)}** (주휴수당 포함)`,
             "상여금 및 기타 급여(제수당 등): 근로기준법령에 의함",
             `임금지급일: 매월 ${terms.payDay}일 (휴일인 경우 전일 지급)`,
             "지급방법: 근로자 명의 예금통장에 입금",
           ]
         : [
-            `시간급: ${won(terms.wage.amount)}`,
+            `시간급: **${won(terms.wage.amount)}**`,
             "상여금: 없음 · 기타 급여(제수당 등): 주휴수당 등 근로기준법에 따른 수당 지급",
-            "초과근로에 대한 가산임금: 근로기준법에서 정하는 바에 따름",
+            "연장·추가 근무에 대한 임금: 근로기준법 등 관계 법령에서 정하는 바에 따라 가산하여 지급",
             `임금지급일: 매월 ${terms.payDay}일 (휴일인 경우 전일 지급)`,
             "지급방법: 근로자 명의 예금통장에 입금",
           ],

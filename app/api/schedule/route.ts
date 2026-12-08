@@ -1,7 +1,7 @@
 import { noStore } from "../../lib/server/admin-auth";
 import { getAttendance } from "../../lib/server/attendance-repository";
 import { getStaffSession } from "../../lib/server/staff-session";
-import { type ScheduleDay, workedMinutes } from "../../lib/attendance";
+import { koreaDate, type ScheduleDay, workedMinutes } from "../../lib/attendance";
 import { fixedShift, maskAccountTail, monthDates } from "../../lib/staff";
 import { calculatePay } from "../../lib/payroll";
 
@@ -11,6 +11,10 @@ export async function GET(request: Request) {
   if (!person) return Response.json({ error: "로그인이 필요합니다." }, { status: 401, headers: noStore });
   const month = new URL(request.url).searchParams.get("month") ?? "";
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return Response.json({ error: "월을 확인해 주세요." }, { status: 400, headers: noStore });
+  // 직원 화면은 지난달·이번 달·다음 달만 볼 수 있습니다(한국 시간 기준).
+  const thisMonth = koreaDate().slice(0, 7);
+  const offset = (Number(month.slice(0, 4)) - Number(thisMonth.slice(0, 4))) * 12 + Number(month.slice(5, 7)) - Number(thisMonth.slice(5, 7));
+  if (Math.abs(offset) > 1) return Response.json({ error: "지난달, 이번 달, 다음 달 일정만 볼 수 있어요." }, { status: 400, headers: noStore });
   try {
     const dates = monthDates(month);
     // Include the 6 days before the month so the first week's 주휴수당 sees the whole Mon–Sun week.
@@ -32,8 +36,7 @@ export async function GET(request: Request) {
       all.map((day) => ({ date: day.date, minutes: day.minutes, absent: day.status === "absent" })),
       month,
       person,
-      { weeklyHoliday: false }, // 직원 화면에는 주휴수당을 표시·합산하지 않습니다(관리자 화면에서만 계산).
-    );
+    ); // 크루는 주휴수당(주 15시간 이상·결근 없음) 포함. 매니저는 월급에 포함이라 0.
     return Response.json(
       {
         name: person.name,
