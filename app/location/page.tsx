@@ -49,11 +49,9 @@ export default function LocationPage() {
         {/* 연락하기 */}
         <section className="contact-section container" aria-labelledby="contact-heading">
           <div className="contact-heading">
-            <span className="eyebrow">SAY HELLO</span>
             <h2 id="contact-heading">
               궁금한 건 언제든 물어봐 주세요 <span aria-hidden="true">💌</span>
             </h2>
-            <p>전화 한 통, 메시지 하나도 반갑게 기다릴게요.</p>
           </div>
           <div className="contact-cards">
             <a className="contact-card phone" href={`tel:${STORE_INFO.phone}`}>
@@ -86,7 +84,7 @@ export default function LocationPage() {
               </span>
               <span className="contact-label">유튜브</span>
               <strong>월드킹김포</strong>
-              <small>신나는 놀이 영상 구경하기</small>
+              <small>준비중</small>
               <span className="contact-cta">
                 구독하기 <ArrowUpRight size={16} />
               </span>

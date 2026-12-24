@@ -62,7 +62,7 @@ export function buildContractTerms(person: Staff): ContractTerms {
   return {
     version: 1,
     title: manager ? MANAGER_CONTRACT_TITLE : CONTRACT_TITLE,
-    employer: { name: STORE_INFO.name, address: STORE_INFO.address.replace(/,?\s*지하\s*(\d+)층/, ", B$1"), phone: STORE_INFO.phone, representative: STORE_INFO.representative },
+    employer: { name: STORE_INFO.name, address: STORE_INFO.address.replace(/\s*지하\s*(\d+)층/, " B$1"), phone: STORE_INFO.phone, representative: STORE_INFO.representative },
     employee: { name: person.name, phone: person.phone },
     startDate: person.hireDate,
     // 퇴사일이 정해져 있으면 그날까지.

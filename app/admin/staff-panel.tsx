@@ -86,6 +86,11 @@ export default function StaffPanel() {
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (saving) return;
+    // 이미 등록된 직원의 근무 요일·시간이 바뀌었으면, 이미 저장된 앞으로의 근태 일정도 바꿀지 묻습니다.
+    const scheduleOf = (person: Staff) => JSON.stringify([[...person.workDays].sort(), person.start, person.end, person.breakMinutes, person.dayShifts ?? {}]);
+    const applyFuture =
+      !!original && scheduleOf(original) !== scheduleOf(draft) &&
+      window.confirm("근무 요일·시간이 바뀌었어요.\n앞으로 일정(내일부터)을 모두 새 근무 시간으로 수정하시겠습니까?\n\n[확인] 앞으로 일정 모두 수정\n[취소] 직원 정보만 저장 (이미 잡힌 일정은 그대로)");
     setSaving(true);
     setError("");
     setFeedback("");
@@ -93,7 +98,7 @@ export default function StaffPanel() {
       const response = await fetch("/api/admin/staff", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...draft, expectedRevision: draft.revision }),
+        body: JSON.stringify({ ...draft, expectedRevision: draft.revision, applyFuture }),
       });
       if (response.status === 401) {
         router.replace("/admin/login");
@@ -106,7 +111,13 @@ export default function StaffPanel() {
       setMode(result.mode);
       const saved = (result.staff as Staff[]).find((item) => item.id === result.id);
       if (saved) setDraft({ ...saved, workDays: [...saved.workDays] });
-      setFeedback(`${draft.name}님 정보를 저장했습니다.`);
+      if (result.scheduleError) setError(result.scheduleError);
+      const schedule = result.schedule as { changed: number; skipped: number } | null;
+      setFeedback(
+        `${draft.name}님 정보를 저장했습니다.` +
+          (schedule ? ` 앞으로 일정도 새 근무 시간으로 수정했어요${schedule.changed ? ` (저장된 일정 ${schedule.changed}일 변경)` : ""}.` : "") +
+          (schedule?.skipped ? ` ${schedule.skipped}일은 다른 창에서 바뀌어 건너뛰었어요. 근태 관리에서 확인해 주세요.` : ""),
+      );
     } catch (error) {
       setError(error instanceof Error ? error.message : "저장하지 못했습니다.");
     } finally {

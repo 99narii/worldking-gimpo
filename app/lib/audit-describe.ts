@@ -37,6 +37,7 @@ const FIELDS: Record<string, Record<string, Field>> = {
     status: { label: "상태", format: (v) => reservationStatuses[v as keyof typeof reservationStatuses] ?? plain(v) },
     visit_date: { label: "방문일", format: dateLabel }, visit_time: { label: "시작", format: time }, end_time: { label: "종료", format: time },
     party_room: { label: "룸" }, reservation_type: { label: "종류", format: (v) => reservationTypes[v as keyof typeof reservationTypes] ?? plain(v) },
+    full_rental: { label: "전체 대관", format: (v) => (v ? "예" : "아니요") },
     children: { label: "어린이", format: (v) => `${v}명` }, adults: { label: "보호자", format: (v) => `${v}명` },
   },
   staff: {

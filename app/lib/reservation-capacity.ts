@@ -1,5 +1,5 @@
 import storeInfo from "./store-info.json";
-import { reservationEnd, ROOM_MIN_MINUTES, roomNameOf, rooms, toMinutes, type Reservation } from "./site-data";
+import { bookableRooms, reservationEnd, ROOM_MIN_MINUTES, roomNameOf, toMinutes, type Reservation } from "./site-data";
 
 export const SLOT_CAPACITY = 200;
 /** 예약 최소 어린이 인원 */
@@ -50,7 +50,7 @@ export function assertReservationCapacity(reservations: Reservation[], reservati
   if (reservation.type === "party") {
     const room = reservation.partyRoom ?? "";
     const end = reservation.endTime ?? "";
-    if (!rooms.some((item) => item === room)) throw new Error("룸을 선택해 주세요.");
+    if (!bookableRooms.some((item) => item === room)) throw new Error("미니룸은 예약 없이 현장에서만 이용할 수 있어요. 파티룸으로 예약해 주세요.");
     const valid = /^\d{2}:(00|30)$/;
     if (!valid.test(reservation.time) || !valid.test(end) || minutes(end) <= minutes(reservation.time) || reservation.time < ROOM_OPEN || end > ROOM_CLOSE) {
       throw new Error(`룸 이용 시간은 ${ROOM_OPEN}~${ROOM_CLOSE} 사이에서 30분 단위로 골라 주세요.`);

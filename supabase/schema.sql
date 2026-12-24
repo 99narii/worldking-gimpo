@@ -10,7 +10,7 @@
 --    매출·정산                       daily_sales, save_daily_sale, sales_summary
 --    직원 관리 / 직원 스케줄(/schedule) staff, save_staff
 --    근태 관리                        attendance_days, save_attendance_day
---    예약(단체·룸) / 예약 관리          reservations, book_reservation, set_reservation_status
+--    예약(단체·룸) / 예약 관리          reservations, book_reservation, set_reservation_status, update_reservation, set_reservation_full_rental
 --    특별한 즐거움 - 소식·이벤트, 메인 팝업  notices, events, popups, content_revision, save_site_content
 --    이벤트·팝업 이미지               Storage 버킷 site-media (공개 읽기, 업로드는 서버만)
 --    전자 근로계약서(/contract)       contract_links, staff_contracts, issue_contract_link, sign_staff_contract, 비공개 버킷 contracts
@@ -258,7 +258,8 @@ grant select on table public.attendance_days to service_role;
 -- ─────────────────────────────────────────────
 -- 6. 예약 (단체 예약 · 룸 예약)
 --    단체: 10:00~17:30 시작, 2시간 이용. 시작 시각에 이용 중인 어린이 200명 이상이면 마감.
---    룸  : 미니룸1~4·파티룸, 10:00~20:30, 30분 단위, 최소 2시간, 같은 룸 시간이 겹치면 불가.
+--    룸  : 파티룸만 예약(미니룸은 현장 판매만, 예전 미니룸 예약 데이터는 유지), 10:00~20:30, 30분 단위, 최소 2시간, 시간이 겹치면 불가.
+--    전체 대관: 관리자가 단체 예약을 확정할 때 체크(full_rental). 예약 달력에 '전체 대관'으로 표시.
 --    인원: 어린이 3~200명, 보호자 1~99명.  (규칙은 app/lib/reservation-capacity.ts 와 같습니다)
 --    상태: 예약 신청(pending) → 예약 확정(confirmed) → 이용 완료(completed) / 취소(cancelled)
 -- ─────────────────────────────────────────────
@@ -285,6 +286,7 @@ alter table public.reservations drop constraint if exists reservations_visit_tim
 alter table public.reservations drop column if exists party_room_id;
 alter table public.reservations add column if not exists end_time time;
 alter table public.reservations add column if not exists party_room text;
+alter table public.reservations add column if not exists full_rental boolean not null default false;
 alter table public.reservations drop constraint if exists reservations_adults_check;
 alter table public.reservations add constraint reservations_adults_check check (adults between 1 and 99);
 alter table public.reservations drop constraint if exists reservations_time_step_check;
@@ -341,7 +343,7 @@ begin
     if p_time < time '10:00' or p_time > time '17:30' then raise exception '단체 예약은 10:00~17:30 사이에 시작해 주세요.' using errcode='23514'; end if;
     p_room := null; p_end := null;
   else
-    if p_room is null or p_room not in ('미니룸1','미니룸2','미니룸3','미니룸4','파티룸') then raise exception '룸을 선택해 주세요.' using errcode='23514'; end if;
+    if p_room is null or p_room <> '파티룸' then raise exception '미니룸은 예약 없이 현장에서만 이용할 수 있어요. 파티룸으로 예약해 주세요.' using errcode='23514'; end if;
     if p_end is null or extract(minute from p_end) not in (0,30) or p_time < time '10:00' or p_end > time '20:30' or p_end <= p_time then
       raise exception '룸 이용 시간은 10:00~20:30 사이에서 30분 단위로 골라 주세요.' using errcode='23514';
     end if;
@@ -373,6 +375,66 @@ begin
   if not exists(select 1 from public.admin_users where id=p_actor and enabled) then raise exception 'admin required' using errcode='42501'; end if;
   update public.reservations set status=p_status,updated_by=p_actor where id=p_id;
   if not found then raise exception 'reservation not found' using errcode='P0002'; end if;
+end; $$;
+
+-- 관리자 예약 수정(신청·확정 상태만). 날짜·시간·예약자·연락처·인원·전체 대관을 고칩니다.
+-- 자기 자신을 뺀 나머지 예약으로 정원·파티룸 겹침을 다시 확인합니다. 종류와 룸은 바꾸지 않습니다.
+create or replace function public.update_reservation(
+  p_id uuid, p_date date, p_time time, p_end time, p_name text, p_phone text,
+  p_children integer, p_adults integer, p_full_rental boolean, p_actor uuid
+) returns void language plpgsql set search_path='' as $$
+declare
+  current_row public.reservations%rowtype;
+  occupied integer;
+begin
+  if not exists(select 1 from public.admin_users where id=p_actor and enabled) then raise exception 'admin required' using errcode='42501'; end if;
+  select * into current_row from public.reservations where id=p_id for update;
+  if not found then raise exception '예약을 찾지 못했어요. 새로고침해 주세요.' using errcode='P0001'; end if;
+  if current_row.status not in ('pending','confirmed') then raise exception '이용 완료·취소된 예약은 수정할 수 없어요.' using errcode='P0001'; end if;
+  if p_name is null or length(trim(p_name)) not between 1 and 20 then raise exception '예약자 이름(단체명)은 1~20자로 입력해 주세요.' using errcode='23514'; end if;
+  if regexp_replace(coalesce(p_phone,''),'[^0-9]','','g') !~ '^01[016789][0-9]{7,8}$' then raise exception '올바른 휴대폰 번호를 입력해 주세요.' using errcode='23514'; end if;
+  if p_children is null or p_children < 1 or p_children > 200 then raise exception '어린이 인원은 1~200명으로 입력해 주세요.' using errcode='23514'; end if;
+  if p_adults is null or p_adults < 1 or p_adults > 99 then raise exception '보호자 인원은 1~99명으로 입력해 주세요.' using errcode='23514'; end if;
+  if p_date is null or p_time is null or extract(minute from p_time) not in (0,30) or extract(second from p_time) <> 0 then raise exception '시간은 30분 단위로 골라 주세요.' using errcode='23514'; end if;
+
+  perform pg_advisory_xact_lock(7494, p_date - date '2000-01-01');
+
+  if current_row.reservation_type = 'party' then
+    if p_end is null or extract(minute from p_end) not in (0,30) or p_time < time '10:00' or p_end > time '20:30' or p_end <= p_time then
+      raise exception '룸 이용 시간은 10:00~20:30 사이에서 30분 단위로 골라 주세요.' using errcode='23514';
+    end if;
+    if p_end - p_time < interval '2 hours' then raise exception '룸은 최소 2시간부터 예약할 수 있어요.' using errcode='23514'; end if;
+    if exists(
+      select 1 from public.reservations r
+      where r.id <> p_id and r.visit_date=p_date and r.status <> 'cancelled' and r.reservation_type='party' and r.party_room=current_row.party_room
+        and r.visit_time < p_end and p_time < coalesce(r.end_time, r.visit_time + interval '2 hours')
+    ) then
+      raise exception '선택한 시간에 % 예약이 이미 있어요.', current_row.party_room using errcode='P0001';
+    end if;
+  else
+    if p_time < time '10:00' or p_time > time '17:30' then raise exception '단체 예약은 10:00~17:30 사이에 시작해 주세요.' using errcode='23514'; end if;
+    p_end := null;
+  end if;
+
+  select coalesce(sum(r.children),0) into occupied from public.reservations r
+  where r.id <> p_id and r.visit_date=p_date and r.status <> 'cancelled'
+    and r.visit_time <= p_time and p_time < coalesce(r.end_time, r.visit_time + interval '2 hours');
+  if occupied >= 200 then raise exception '선택한 시간은 이미 정원(어린이 200명)이 찼어요.' using errcode='P0001'; end if;
+
+  update public.reservations set
+    visit_date=p_date, visit_time=p_time, end_time=p_end, visitor_name=trim(p_name),
+    phone=regexp_replace(p_phone,'[^0-9]','','g'), children=p_children, adults=p_adults,
+    full_rental=(current_row.reservation_type='group' and coalesce(p_full_rental,false)), updated_by=p_actor
+  where id=p_id;
+end; $$;
+
+-- 단체 예약 전체 대관 표시(관리자가 확정할 때 체크). 룸 예약에는 쓸 수 없습니다.
+create or replace function public.set_reservation_full_rental(p_id uuid,p_full boolean,p_actor uuid)
+returns void language plpgsql set search_path='' as $$
+begin
+  if not exists(select 1 from public.admin_users where id=p_actor and enabled) then raise exception 'admin required' using errcode='42501'; end if;
+  update public.reservations set full_rental=coalesce(p_full,false),updated_by=p_actor where id=p_id and reservation_type='group';
+  if not found then raise exception 'group reservation not found' using errcode='P0002'; end if;
 end; $$;
 
 -- ─────────────────────────────────────────────
@@ -693,6 +755,8 @@ revoke all on function public.save_daily_sale(date,bigint,bigint,bigint,bigint,b
 revoke all on function public.sales_summary(text,date,date) from public, anon, authenticated;
 revoke all on function public.book_reservation(uuid,date,time,time,text,text,integer,integer,text,text,boolean) from public, anon, authenticated;
 revoke all on function public.set_reservation_status(uuid,text,uuid) from public, anon, authenticated;
+revoke all on function public.set_reservation_full_rental(uuid,boolean,uuid) from public, anon, authenticated;
+revoke all on function public.update_reservation(uuid,date,time,time,text,text,integer,integer,boolean,uuid) from public, anon, authenticated;
 revoke all on function public.save_site_content(jsonb,jsonb,jsonb,integer,uuid) from public, anon, authenticated;
 revoke all on function public.issue_contract_link(uuid,text,text,timestamptz,uuid) from public, anon, authenticated;
 revoke all on function public.sign_staff_contract(uuid,jsonb,text,text,text,text,text,text,text,text,text,text) from public, anon, authenticated;
@@ -703,6 +767,8 @@ grant execute on function
   public.sales_summary(text,date,date),
   public.book_reservation(uuid,date,time,time,text,text,integer,integer,text,text,boolean),
   public.set_reservation_status(uuid,text,uuid),
+  public.set_reservation_full_rental(uuid,boolean,uuid),
+  public.update_reservation(uuid,date,time,time,text,text,integer,integer,boolean,uuid),
   public.save_site_content(jsonb,jsonb,jsonb,integer,uuid),
   public.issue_contract_link(uuid,text,text,timestamptz,uuid),
   public.sign_staff_contract(uuid,jsonb,text,text,text,text,text,text,text,text,text,text),

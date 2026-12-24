@@ -386,3 +386,8 @@
 }
 .admin-link-button { display: inline-flex; align-items: center; gap: 4px; padding: 0; background: none; color: #5c4d7a; font-weight: 600; font-size: inherit; cursor: pointer; }
 .admin-link-button:hover { text-decoration: underline; }
+
+/* 예약 관리: 단체 예약 확정 시 전체 대관 체크 · 표시 */
+.reservation-rental-check { display: inline-flex; align-items: center; gap: 5px; padding: 6px 10px; border: 1px solid #e3d9f0; border-radius: 7px; background: #faf7fd; color: #6f5b8f; font-size: max(var(--min-font-size), 12px); font-weight: 600; cursor: pointer; white-space: nowrap; }
+.reservation-rental-check input { width: 15px; height: 15px; accent-color: #7c5fb0; }
+.reservation-rental-badge { display: inline-block; margin: 4px 0 0 6px; vertical-align: 1px; padding: 2px 8px; border-radius: 999px; background: #7c5fb0; color: #fff; font-size: max(var(--min-font-size), 11px); font-weight: 700; }

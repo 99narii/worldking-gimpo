@@ -1,15 +1,17 @@
 {
   "name": "월드킹김포점",
-  "address": "경기도 김포시 김포한강9로75번길 38, 지하2층",
+  "address": "경기도 김포시 김포한강9로75번길 38, 맥스타워 지하 2층",
   "addressDetail": "A홀 엘리베이터 이용해주세요!",
   "mapQuery": "경기도 김포시 김포한강9로75번길 38",
+  "naverPlaceId": "3136234058",
+  "location": { "lat": 37.6436066, "lng": 126.6234318 },
   "representative": "김나희",
   "businessNumber": "242-12-03230",
   "privacyOfficer": "김나희",
   "hours": {
     "open": "10:00",
-    "close": "20:30",
-    "lastEntry": "19:30"
+    "close": "20:00",
+    "lastEntry": "19:00"
   },
   "phone": "031-997-5566",
   "sns": {
@@ -19,7 +21,7 @@
   "contract": {
     "periodMonths": 1,
     "payDay": 10,
-    "workplace": "월드킹 김포점 (경기도 김포시 김포한강9로75번길 38, B2)",
+    "workplace": "월드킹 김포점 (경기도 김포시 김포한강9로75번길 38, 맥스타워 B2)",
     "duties": "키즈카페 운영 보조(고객 응대, 놀이시설 안전 관리, 식음료 제조, 매장 청결 관리 등)"
   }
 }

@@ -1,4 +1,4 @@
-import { STORE_INFO } from "./site-info";
+import { NAVER_MAP_URL, STORE_INFO } from "./site-info";
 
 /**
  * 사이트 기본 주소. 도메인을 연결하면 Vercel 환경변수 NEXT_PUBLIC_SITE_URL=https://도메인 을 넣으세요.
@@ -24,7 +24,6 @@ export const SITE_KEYWORDS = [
 
 /** 검색엔진용 매장 정보(schema.org LocalBusiness). 지도·검색 결과에 영업시간·주소가 잘 잡히게 합니다. */
 export function localBusinessJsonLd() {
-  const [street] = STORE_INFO.address.split(",");
   return {
     "@context": "https://schema.org",
     "@type": ["LocalBusiness", "EntertainmentBusiness"],
@@ -43,7 +42,8 @@ export function localBusinessJsonLd() {
       addressRegion: "경기도",
       addressCountry: "KR",
     },
-    hasMap: `https://map.naver.com/p/search/${encodeURIComponent(street)}`,
+    hasMap: NAVER_MAP_URL,
+    geo: { "@type": "GeoCoordinates", latitude: STORE_INFO.location.lat, longitude: STORE_INFO.location.lng },
     openingHoursSpecification: [
       {
         "@type": "OpeningHoursSpecification",

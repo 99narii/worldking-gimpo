@@ -2,7 +2,8 @@ import "server-only";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import type { AttendanceDay, validateAttendanceDay } from "../attendance";
+import { type AttendanceDay, koreaDate, rescheduleEntries, shiftDate, type validateAttendanceDay } from "../attendance";
+import type { Staff } from "../staff";
 import { getSupabase, hasSupabase } from "./supabase";
 
 const directory = join(process.cwd(), ".local-data");
@@ -97,3 +98,30 @@ export async function fillMonthFromSchedule(days: { date: string; entries: Atten
   return operation;
 }
 
+
+/**
+ * 직원 근무 요일·시간을 바꾼 뒤 "앞으로 일정 모두 수정"을 고르면, 내일부터 이미 저장된 근태 일정을
+ * 새 고정 근무에 맞춥니다. (저장 안 된 날은 원래 고정 근무를 따라가므로 손댈 필요가 없습니다.)
+ * - 정상(근무) 예정인 줄: 새 시간으로 바꾸고, 더는 근무 요일이 아니면 뺍니다.
+ * - 휴무·결근처럼 따로 정해 둔 줄은 그대로 둡니다.
+ * - 새 근무 요일인데 그 사람 줄이 없으면 추가합니다.
+ * 바뀐 날짜 수와, 다른 창에서 동시에 바뀌어 건너뛴 날짜 수를 돌려줍니다.
+ */
+export async function applyScheduleToFuture(person: Staff, previousName: string, actorId: string, today = koreaDate()) {
+  const from = shiftDate(today, 1);
+  const days = await getAttendance(from, shiftDate(today, 62));
+  let changed = 0;
+  let skipped = 0;
+  for (const day of days) {
+    const entries = rescheduleEntries(day.entries, person, previousName, day.date);
+    if (JSON.stringify(entries) === JSON.stringify(day.entries)) continue;
+    try {
+      await saveAttendance({ date: day.date, entries, expectedRevision: day.revision }, actorId);
+      changed += 1;
+    } catch (error) {
+      if (error instanceof AttendanceConflict) skipped += 1;
+      else throw error;
+    }
+  }
+  return { changed, skipped };
+}

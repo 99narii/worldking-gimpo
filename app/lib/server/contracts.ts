@@ -17,6 +17,12 @@ export class ContractError extends Error {
 
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
 export const termsHash = (terms: ContractTerms) => sha256(JSON.stringify(terms));
+// 2026-12 주소에 "맥스타워"를 넣기 전 계약서. 주소 표기만 바뀐 것이라 같은 근무 조건으로 봅니다.
+const LEGACY_ADDRESS = "경기도 김포시 김포한강9로75번길 38, B2";
+const LEGACY_WORKPLACE = "월드킹 김포점 (경기도 김포시 김포한강9로75번길 38, B2)";
+/** 저장된 해시가 지금 조건(또는 주소 표기만 다른 예전 조건)과 같은지 */
+export const sameTerms = (hash: string, terms: ContractTerms) =>
+  hash === termsHash(terms) || hash === termsHash({ ...terms, employer: { ...terms.employer, address: LEGACY_ADDRESS }, workplace: LEGACY_WORKPLACE });
 const compact = (value: string) => value.replace(/\s+/g, "");
 const digits = (value: string) => value.replace(/\D/g, "");
 function secret() {
@@ -59,13 +65,13 @@ export async function contractOverview(person: Staff) {
     db.from("staff_contracts").select("id, terms_hash, image_path, signed_at").eq("staff_id", person.id).order("signed_at", { ascending: false }),
   ]);
   if (links.error || contracts.error) throw new ContractError("계약서 정보를 불러오지 못했어요. Supabase에 schema.sql 적용 여부를 확인해 주세요.", 503);
-  const current = termsHash(buildContractTerms(person));
+  const current = buildContractTerms(person);
   const link = (links.data as LinkRow[])[0];
   const signed = await Promise.all(
     (contracts.data ?? []).map(async (row) => {
       const { data } = await db.storage.from("contracts").createSignedUrl(row.image_path, 300, { download: `근로계약서_${person.name}_${row.signed_at.slice(0, 10)}.png` });
       const { data: view } = await db.storage.from("contracts").createSignedUrl(row.image_path, 300);
-      return { id: row.id as string, signedAt: row.signed_at as string, viewUrl: view?.signedUrl ?? "", downloadUrl: data?.signedUrl ?? "", matchesCurrent: row.terms_hash === current };
+      return { id: row.id as string, signedAt: row.signed_at as string, viewUrl: view?.signedUrl ?? "", downloadUrl: data?.signedUrl ?? "", matchesCurrent: sameTerms(row.terms_hash, current) };
     }),
   );
   return {
@@ -73,7 +79,7 @@ export async function contractOverview(person: Staff) {
       ? {
           createdAt: link.created_at,
           expiresAt: link.expires_at,
-          state: link.used_at ? "used" : link.revoked_at ? "revoked" : link.failed_attempts >= CONTRACT_MAX_FAILURES ? "locked" : new Date(link.expires_at) <= new Date() ? "expired" : link.terms_hash !== current ? "outdated" : "active",
+          state: link.used_at ? "used" : link.revoked_at ? "revoked" : link.failed_attempts >= CONTRACT_MAX_FAILURES ? "locked" : new Date(link.expires_at) <= new Date() ? "expired" : !sameTerms(link.terms_hash, current) ? "outdated" : "active",
         }
       : null,
     contracts: signed,
@@ -93,7 +99,7 @@ async function usableLink(token: string) {
   if (!person) throw new ContractError(REISSUE, 410);
   const terms = buildContractTerms(person);
   // 링크 발급 후 근무 조건이 바뀌었으면 새 링크가 필요합니다.
-  if (termsHash(terms) !== link.terms_hash) throw new ContractError(REISSUE, 410);
+  if (!sameTerms(link.terms_hash, terms)) throw new ContractError(REISSUE, 410);
   return { link, person, terms };
 }
 

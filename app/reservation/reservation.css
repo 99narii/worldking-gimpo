@@ -215,3 +215,13 @@ button.board-day:focus-visible { outline-offset: -3px; }
 /* 넓은 시간 막대 때문에 예약 화면 전체가 넓어지지 않도록: 그리드 칸이 내용 너비로 늘어나지 않게 */
 .booking-layout > div, .booking-panel { min-width: 0; }
 .room-timeline-scroll { scrollbar-width: thin; }
+
+/* 미니룸 현장 판매 안내 (예약 종류 아래) */
+.room-onsite-note { margin: 10px 0 0; padding: 10px 14px; border-radius: 10px; background: #f6f1fb; color: #6f5b8f; font-size: 14px; line-height: 1.5; }
+
+/* 전체 대관(관리자가 단체 예약 확정 시 체크) */
+.board-entry.is-rental { background: #efe7fa; color: #6c4f9c; box-shadow: inset 3px 0 0 #8a67c4; }
+.board-rental { display: inline-block; margin-right: 4px; padding: 0 5px; border-radius: 3px; background: #8a67c4; color: #fff; font-weight: 700; }
+.reservation-type.rental { background: #8a67c4; color: #fff; font-weight: 700; }
+.day-reservation-badges .reservation-type.rental + .reservation-type { margin-left: 0; }
+.room-onsite-call { display: inline-block; margin-left: 4px; color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }

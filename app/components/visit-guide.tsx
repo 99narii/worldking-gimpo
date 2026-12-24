@@ -6,10 +6,10 @@ import SnsLinks from "./sns-links";
 const prices = [
   { label: "어린이 1시간", price: "9,000원" },
   { label: "어린이 2시간", price: "15,000원" },
-  { label: "종일권", price: "24,000원" },
+  { label: "종일권", price: "25,000원" },
   { label: "추가 10분당", price: "1,200원", small: true },
   { label: "보호자 (종일/음료제공)", price: "7,000원" },
-  { label: "미니룸 2시간", price: "10,000원" },
+  { label: "미니룸 2시간 (현장 판매)", price: "10,000원" },
   { label: "파티룸 2시간", price: "20,000원" },
 ];
 
@@ -57,7 +57,7 @@ export default function VisitGuide() {
               <h3>운영 시간</h3>
             </div>
             <p className="guide-hours">
-              매일 {STORE_INFO.hours.open} - {STORE_INFO.hours.close} (마지막 입장 {STORE_INFO.hours.lastEntry})
+              매일 {STORE_INFO.hours.open} - {STORE_INFO.hours.close} (입장 마감 {STORE_INFO.hours.lastEntry})
             </p>
             <div className="guide-meta">
               <SnsLinks />
@@ -71,16 +71,16 @@ export default function VisitGuide() {
             </div>
             <ul>
               <li>
-                <Check size={16} /> 어린이는 보호자와 함께 이용해 주세요.
+                <Check size={16} /> 아이의 안전을 위해 다치지 않도록 지켜봐주세요.
               </li>
               <li>
                 <Check size={16} />
                 <span>
-                  안전을 위해 <mark className="guide-highlight">미끄럼 방지 양말</mark>을 준비해 주세요. <span className="guide-nowrap">(매장 구매 가능)</span>
+                  종일권은 <mark className="guide-highlight">7시 까지</mark>이용 가능합니다. <span className="guide-nowrap"></span>
                 </span>
               </li>
               <li>
-                <Check size={16} /> 놀이시설별 이용 수칙을 확인해 주세요.
+                <Check size={16} /> 놀이시설별 이용 수칙을 지켜주세요.
               </li>
             </ul>
           </div>

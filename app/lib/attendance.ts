@@ -1,3 +1,4 @@
+import { fixedShift, type Staff } from "./staff";
 export const attendanceStatuses = { work: "정상", late: "지각", early: "조퇴", absent: "결근", off: "휴무" } as const;
 export type AttendanceStatus = keyof typeof attendanceStatuses;
 export type AttendanceEntry = { id: string; name: string; status: AttendanceStatus; start: string; end: string; breakMinutes: number; note: string };
@@ -84,4 +85,22 @@ export function summarizeStaff(days: AttendanceDay[], from: string, to: string):
     }
   }
   return [...result.values()].sort((a, b) => b.minutes - a.minutes || a.name.localeCompare(b.name, "ko"));
+}
+
+/**
+ * 하루 근태 줄을 직원의 새 고정 근무에 맞춥니다(직원 관리 "앞으로 일정 모두 수정").
+ * 정상 근무 줄은 새 시간으로 바꾸거나(근무 요일이 아니면 뺌), 휴무·결근 등은 그대로, 새 근무 요일이면 추가합니다.
+ */
+export function rescheduleEntries(entries: AttendanceEntry[], person: Staff, previousName: string, date: string): AttendanceEntry[] {
+  const shift = fixedShift(person, date);
+  const index = entries.findIndex((entry) => entry.name === person.name || entry.name === previousName);
+  const current = index >= 0 ? entries[index] : null;
+  if (current && current.status === "work") {
+    return shift
+      ? entries.map((entry, i) => (i === index ? { ...entry, name: person.name, start: shift.start, end: shift.end, breakMinutes: shift.breakMinutes } : entry))
+      : entries.filter((_, i) => i !== index);
+  }
+  if (current && current.name !== person.name) return entries.map((entry, i) => (i === index ? { ...entry, name: person.name } : entry));
+  if (!current && shift && entries.length < MAX_ENTRIES) return [...entries, shift];
+  return entries;
 }

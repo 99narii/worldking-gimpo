@@ -4,11 +4,14 @@ export type HeroContent = { title: string; description: string; image: string; v
 export type NewsItem = { id: string; title: string; body: string; pinned: boolean; enabled: boolean; date: string };
 export type EventItem = { id: string; title: string; image: string; body: string; enabled: boolean; start: string; end: string };
 export type PopupItem = { id: string; title: string; image: string; body: string; enabled: boolean; start: string; end: string; link: string };
-export type Reservation = { id: string; date: string; time: string; name: string; phone: string; children: number; adults: number; partyRoom?: string; endTime?: string; type: "visit" | "group" | "party"; status: "pending" | "confirmed" | "completed" | "cancelled" };
+export type Reservation = { id: string; date: string; time: string; name: string; phone: string; children: number; adults: number; partyRoom?: string; endTime?: string; /** 단체 예약을 전체 대관으로 확정한 경우 */ fullRental?: boolean; type: "visit" | "group" | "party"; status: "pending" | "confirmed" | "completed" | "cancelled" };
 /** DB(Supabase)에 저장되는 사이트 데이터. 메인 히어로·놀이공간 사진은 아래 HERO·GALLERY 상수(코드 고정)를 씁니다. */
 export type SiteData = { news: NewsItem[]; events: EventItem[]; popups: PopupItem[]; reservations: Reservation[] };
-/** 예약 가능한 룸. 룸마다 따로 예약되며, 이용 시간이 겹치면 그 룸은 예약할 수 없습니다. */
+/** 저장될 수 있는 룸 이름(예전 미니룸 예약 포함). */
 export const rooms = ["미니룸1", "미니룸2", "미니룸3", "미니룸4", "파티룸"] as const;
+/** 손님이 예약할 수 있는 룸: 파티룸 1개. 미니룸은 예약 없이 현장 판매만 합니다. 이용 시간이 겹치면 예약할 수 없습니다. */
+export const bookableRooms = ["파티룸"] as const;
+export const PARTY_ROOM = bookableRooms[0];
 /** 룸 최소 이용 시간(분). 시작을 누르면 이만큼 자동 선택되고, 이보다 짧게는 예약할 수 없습니다. */
 export const ROOM_MIN_MINUTES = 120;
 export const ROOM_DEFAULT_MINUTES = ROOM_MIN_MINUTES;
@@ -26,7 +29,7 @@ export function reservationEnd(item: Pick<Reservation, "time" | "endTime">) {
 export function timeLabel(item: Pick<Reservation, "time" | "endTime" | "type">) {
   return item.type === "party" ? `${item.time} – ${reservationEnd(item)}` : item.time;
 }
-export const reservationTypes = { visit: "방문 예약", group: "단체 예약", party: "룸 예약" };
+export const reservationTypes = { visit: "방문 예약", group: "단체 예약", party: "파티룸 예약" };
 export const reservationStatuses = { pending: "예약 신청", confirmed: "예약 확정", completed: "이용 완료", cancelled: "취소" };
 export function localDate(date = new Date()) { return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}-${String(date.getDate()).padStart(2,"0")}`; }
 /** 이용 완료 예약 보관 기준일: 방문일이 이 날짜보다 이전이면 지웁니다(오늘 12-05 → 11-05). */

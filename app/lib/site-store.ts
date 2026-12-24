@@ -110,16 +110,25 @@ export async function createReservation(reservation: Reservation, consent: boole
 }
 
 /** 관리자 예약 상태 변경(확정·이용 완료·취소) */
-export async function setReservationStatuses(ids: string[], status: ReservationAction) {
+export async function setReservationStatuses(ids: string[], status: ReservationAction, fullRentalIds: string[] = []) {
   const response = await fetch("/api/admin/reservations", {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ids, status }),
+    body: JSON.stringify({ ids, status, fullRentalIds }),
   });
   const failed = !response.ok && (await errorFrom(response, "예약 상태를 바꾸지 못했습니다."));
   await stores.admin.reload();
   void stores.public.reload();
   if (failed) throw new Error(failed);
+}
+
+/** 관리자 예약 수정 */
+export async function updateReservationDetails(edit: Pick<Reservation, "id" | "date" | "time" | "endTime" | "name" | "phone" | "children" | "adults" | "fullRental">) {
+  const response = await fetch("/api/admin/reservations", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(edit) });
+  const failed = !response.ok && (await errorFrom(response, "예약을 수정하지 못했습니다."));
+  if (failed) throw new Error(failed);
+  await stores.admin.reload();
+  void stores.public.reload();
 }
 
 export function newId() {

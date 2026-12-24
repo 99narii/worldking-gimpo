@@ -1,9 +1,10 @@
 "use client";
 import { useState } from "react";
 import { createReservation, newId, useSiteData } from "../lib/site-store";
-import { rooms, type Reservation } from "../lib/site-data";
+import { bookableRooms, PARTY_ROOM, type Reservation } from "../lib/site-data";
 import RoomTimeline, { durationLabel } from "./room-timeline";
 import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
+import { STORE_INFO } from "../lib/site-info";
 
 import { formatMobilePhone, isValidMobilePhone } from "../lib/reservation-contact";
 import { bookedChildren, MAX_ADULTS, MIN_CHILDREN, SLOT_CAPACITY, assertReservationCapacity, roomBusy } from "../lib/reservation-capacity";
@@ -66,7 +67,7 @@ export default function ReservationForm({
         ? `보호자 인원은 1~${MAX_ADULTS}명 사이의 숫자로 입력해 주세요.`
         : "";
   const availableSlots = slots.map((slot) => ({ time: slot, booked: bookedChildren(data.reservations, date, slot) }));
-  const isRoom = kind === "룸 예약";
+  const isRoom = kind === "파티룸 예약";
   const isFull = (slot: string) => (availableSlots.find((item) => item.time === slot)?.booked ?? 0) >= SLOT_CAPACITY;
   const hourFull = (value: string) => minuteOptions.every((minute) => isFull(`${value}:${minute}`));
   const timeAvailable = isRoom
@@ -95,8 +96,8 @@ export default function ReservationForm({
       setError("방문 날짜와 시간을 모두 선택해 주세요.");
       return;
     }
-    if (isRoom && !rooms.some((room) => room === partyRoom)) {
-      setError("룸을 선택해 주세요.");
+    if (isRoom && !bookableRooms.some((room) => room === partyRoom)) {
+      setError("파티룸 예약을 다시 선택해 주세요.");
       return;
     }
     if (adultsError) {
@@ -163,7 +164,7 @@ export default function ReservationForm({
               <span className="step-number">01</span> 어떤 하루를 보내고 싶으세요?
             </h2>
             <div className="booking-types">
-              {["단체 예약", "룸 예약"].map((item) => (
+              {["단체 예약", "파티룸 예약"].map((item) => (
                 <button
                   type="button"
                   key={item}
@@ -171,7 +172,8 @@ export default function ReservationForm({
                   aria-pressed={kind === item}
                   onClick={() => {
                     setKind(item);
-                    setPartyRoom("");
+                    // 예약 가능한 룸은 파티룸 하나라 따로 고르지 않습니다.
+                    setPartyRoom(item === "파티룸 예약" ? PARTY_ROOM : "");
                     resetTime();
                     setError("");
                   }}
@@ -180,28 +182,8 @@ export default function ReservationForm({
                 </button>
               ))}
             </div>
-            {isRoom && (
-              <div className="party-room-field step-reveal">
-                <span className="field-label">룸 선택</span>
-                <div className="room-choices" role="group" aria-label="룸 선택">
-                  {rooms.map((room) => (
-                    <button
-                      type="button"
-                      key={room}
-                      className={`choice ${partyRoom === room ? "active" : ""}`}
-                      aria-pressed={partyRoom === room}
-                      onClick={() => {
-                        setPartyRoom(room);
-                        resetTime();
-                        setError("");
-                      }}
-                    >
-                      {room}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
+            <p className="room-onsite-note">미니룸은 예약 없이 현장에서만 이용할 수 있어요. (선착순 현장 판매)</p>
+            {kind === "단체 예약" && <p className="room-onsite-note step-reveal">단체 예약 시 전체 대관 여부는 예약 후 매장에 추가로 문의 부탁드립니다. <a className="room-onsite-call" href={`tel:${STORE_INFO.phone}`}>☎ {STORE_INFO.phone}</a></p>}
           </section>
           {kind && (!isRoom || partyRoom) && (
             <section className="booking-panel step-reveal">
@@ -454,12 +436,6 @@ export default function ReservationForm({
             <span>예약 종류</span>
             <strong>{kind || "종류를 선택해 주세요"}</strong>
           </div>
-          {isRoom && (
-            <div className="summary-row">
-              <span>선택한 룸</span>
-              <strong>{partyRoom || "룸을 선택해 주세요"}</strong>
-            </div>
-          )}
           <div className="summary-row">
             <span>방문 날짜</span>
             <strong>{dateLabel}</strong>
@@ -471,7 +447,7 @@ export default function ReservationForm({
           <div className="summary-row">
             <span>방문 인원</span>
             <strong>
-              어린이 {kidsInput || "—"}명 · 보호자 {adultsInput || "—"}명
+              어린이 {kidsInput || "—"}명
             </strong>
           </div>
           <hr />
